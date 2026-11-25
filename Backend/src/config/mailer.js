@@ -4,11 +4,16 @@ const nodemailer = require('nodemailer')
 let resend = null
 let smtpTransport = null
 
+/** Gmail shows app passwords as "xxxx xxxx xxxx xxxx"; SMTP expects them without spaces. */
+function smtpPass(env = process.env) {
+  return String(env.SMTP_PASS || '').replace(/\s+/g, '').trim()
+}
+
 function smtpConfigured(env = process.env) {
   return Boolean(
     String(env.SMTP_HOST || '').trim()
     && String(env.SMTP_USER || '').trim()
-    && String(env.SMTP_PASS || '').trim(),
+    && smtpPass(env),
   )
 }
 
@@ -37,7 +42,7 @@ function getSmtp() {
       secure: port === 465,
       auth: {
         user: String(process.env.SMTP_USER).trim(),
-        pass: String(process.env.SMTP_PASS).trim(),
+        pass: smtpPass(),
       },
     })
   }
