@@ -1,302 +1,305 @@
 import { useEffect, useState } from "react";
-import AdminSidebar from "../../Component/Admin/AdminSidebar";
-import { API_URL, getHeaders } from "../../config/api";
-import "../../CSS/Admin/AdminPages.css";
+import { useSearchParams } from "react-router-dom";
+import { Ban, CircleAlert, CircleCheck, PackageOpen, PanelRight, Pencil, Plus, RefreshCw, Truck } from "lucide-react";
+import { toast } from "sonner";
+import { AppShell } from "@/components/app/app-shell";
+import { idFromParam } from "@/components/app/admin/admin-links";
+import { PageBody, PageHeader, PANEL } from "@/components/app/page";
+import { PeopleToolbar } from "@/components/app/admin/people-parts";
+import { PrintConfirm, PrintPageSkeleton, PrintStat } from "@/components/app/admin/print-parts";
+import { useAdminResource } from "@/components/app/admin/use-admin-resource";
+import { usePanelOpener } from "@/components/app/admin/use-panel-opener";
+import { VendorDetailSheet } from "@/components/app/admin/vendor-detail-sheet";
+import { VendorEditDialog, VendorFields } from "@/components/app/admin/vendor-parts";
+import { buildVendorPayload, EMPTY_VENDOR_FORM, filterVendors, VENDOR_FILTERS, vendorErrorField } from "@/components/app/admin/vendors";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { Spinner } from "@/components/ui/spinner";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { adminVendorsApi } from "@/services/saasApi";
+
+/*
+ * Print vendors: every vendor, active and blocked. A blocked vendor stays in the list (it
+ * still holds the orders it was sent) and can be made active again; it is only left out
+ * of the list an order is sent from.
+ *
+ * One vendor's detail panel is named in the page address (/admin-vendors?vendor=<id>), so
+ * the Orders page can link to it and it survives a refresh.
+ */
+
+/* An id the server does not know is an answer, not a failure: the panel says "Vendor Not Found". */
+const loadVendor = (id) =>
+  adminVendorsApi.get(id).catch((err) => {
+    if (err.status === 404 || err.status === 400) return { not_found: true, id };
+    throw err;
+  });
 
 const AdminVendors = () => {
-  const [notice, setNotice] = useState("");
-  const [vendorName, setVendorName] = useState("");
-  const [vendorPhone, setVendorPhone] = useState("");
-  const [vendorEmail, setVendorEmail] = useState("");
-  const [vendorAddress, setVendorAddress] = useState("");
   const [vendors, setVendors] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [round, setRound] = useState(0);
+  const [form, setForm] = useState(EMPTY_VENDOR_FORM);
+  const [errors, setErrors] = useState({});
+  const [adding, setAdding] = useState(false);
+  const [filter, setFilter] = useState("all");
+  const [query, setQuery] = useState("");
+  const [busyId, setBusyId] = useState("");
+  const [blockTarget, setBlockTarget] = useState(null);
+  // The vendor whose detail panel is open, from the page address.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const vendorId = idFromParam(searchParams.get("vendor"));
+  const detail = useAdminResource(loadVendor, vendorId);
+  const opener = usePanelOpener();
+  const openVendor = (id) => { opener.remember(); setSearchParams({ vendor: id }); };
+  const closeVendor = () => setSearchParams({}, { replace: true });
+  // The vendor last opened for editing is kept so the dialog keeps its content while it closes.
+  const [edit, setEdit] = useState({ vendor: null, open: false });
 
   useEffect(() => {
-    const fetchVendors = async () => {
-      try {
-        setLoading(true);
-        setError("");
-        const response = await fetch(`${API_URL}/admin/vendors`, {
-          method: "GET",
-          headers: getHeaders(),
-        });
+    let live = true;
+    adminVendorsApi
+      .list()
+      .then((data) => { if (live) { setVendors(Array.isArray(data) ? data : []); setError(""); } })
+      .catch((err) => { if (live) setError(err.message); })
+      .finally(() => { if (live) setLoading(false); });
+    return () => { live = false; };
+  }, [round]);
 
-        const result = await response.json();
-        if (!response.ok) {
-          throw new Error(result.message || "Failed to load vendors");
-        }
+  // The server's answer to a change has no order counts; the ones already shown are kept.
+  const applyVendor = (updated) => setVendors((current) => current.map((vendor) => (vendor.id === updated.id ? { ...vendor, ...updated } : vendor)));
 
-        setVendors(result.data || []);
-      } catch (err) {
-        console.error("Fetch vendors error:", err.message);
-        setError(err.message);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchVendors();
-  }, []);
-
-  const addVendor = async (e) => {
-    e.preventDefault();
-
-    if (!vendorName.trim() || !vendorPhone.trim() || !vendorEmail.trim()) {
-      setNotice("Please enter vendor name, phone number, and email.");
-      return;
-    }
-
+  const addVendor = async (event) => {
+    event.preventDefault();
+    const built = buildVendorPayload(form, { requirePhone: true });
+    setErrors(built.errors || {});
+    if (built.errors) { toast.error("Check the highlighted fields."); return; }
+    setAdding(true);
     try {
-      setNotice("Adding vendor...");
-      const response = await fetch(`${API_URL}/admin/vendors`, {
-        method: "POST",
-        headers: getHeaders(),
-        body: JSON.stringify({
-          name: vendorName.trim(),
-          phone: vendorPhone.trim(),
-          email: vendorEmail.trim(),
-          address: vendorAddress.trim() || "Kathmandu",
-        }),
-      });
-
-      const result = await response.json();
-      if (!response.ok) {
-        throw new Error(result.message || "Failed to create vendor");
-      }
-
-      setVendors((prev) => [result.data, ...prev]);
-      setVendorName("");
-      setVendorPhone("");
-      setVendorEmail("");
-      setVendorAddress("");
-      setNotice("Vendor added successfully.");
+      const created = await adminVendorsApi.create(built.payload);
+      setVendors((current) => [{ ...created, order_count: 0, open_order_count: 0 }, ...current]);
+      setForm(EMPTY_VENDOR_FORM);
+      toast.success(`${created.name} added.`);
     } catch (err) {
-      console.error("Add vendor error:", err.message);
-      setNotice(err.message);
+      const field = vendorErrorField(err);
+      if (field) setErrors({ [field]: err.message });
+      toast.error(err.message);
+    } finally {
+      setAdding(false);
     }
   };
 
-  const toggleVendor = async (id, isActive) => {
+  const setActive = async (vendor, active) => {
+    if (busyId) return;
+    setBusyId(vendor.id);
     try {
-      setNotice("");
-      let response;
-      if (isActive) {
-        // Deactivate vendor
-        response = await fetch(`${API_URL}/admin/vendors/${id}`, {
-          method: "DELETE",
-          headers: getHeaders(),
-        });
-      } else {
-        // Activate vendor
-        response = await fetch(`${API_URL}/admin/vendors/${id}`, {
-          method: "PUT",
-          headers: getHeaders(),
-          body: JSON.stringify({ is_active: true }),
-        });
-      }
-
-      const result = await response.json();
-      if (!response.ok) {
-        throw new Error(result.message || "Failed to update vendor status");
-      }
-
-      setVendors((prev) =>
-        prev.map((vendor) =>
-          vendor.id === id
-            ? {
-                ...vendor,
-                is_active: !isActive,
-              }
-            : vendor
-        )
-      );
-
-      setNotice(`Vendor status updated.`);
+      applyVendor(active ? await adminVendorsApi.activate(vendor.id) : await adminVendorsApi.block(vendor.id));
+      detail.reload();
+      toast.success(active ? `${vendor.name} is active again and can be sent orders.` : `${vendor.name} blocked. They are no longer offered when sending an order.`);
     } catch (err) {
-      console.error("Toggle vendor error:", err.message);
-      setNotice(err.message);
+      toast.error(err.message);
+    } finally {
+      setBusyId("");
     }
   };
+
+  const active = vendors.filter((vendor) => vendor.is_active).length;
+  const blocked = vendors.length - active;
+  const openOrders = vendors.reduce((sum, vendor) => sum + (vendor.open_order_count || 0), 0);
+  const shown = filterVendors(vendors, filter, query);
+  const blockOpen = blockTarget?.open_order_count || 0;
 
   return (
-    <div className="admin-page">
-      <AdminSidebar />
+    <AppShell admin title="Vendors">
+      <PageBody>
+        <PageHeader
+          eyebrow="Print & Billing"
+          title="Vendors"
+          description="Manage printing partners and track open print orders assigned to each vendor."
+        >
+          <Button variant="secondary" className="h-10 rounded-full px-4" disabled={loading} onClick={() => { setLoading(true); setRound((r) => r + 1); }}>
+            <RefreshCw data-icon="inline-start" />
+            Refresh
+          </Button>
+        </PageHeader>
 
-      <main className="admin-page-main">
-        <header className="admin-page-header">
-          <div>
-            <h1>Vendors</h1>
-            <p>Manage printing and delivery vendors for card orders.</p>
-          </div>
-        </header>
-
-        {error && <div className="admin-form-message error-message">{error}</div>}
+        {error && (
+          <Alert variant="destructive">
+            <CircleAlert />
+            <AlertTitle>Vendors Could Not Be Loaded</AlertTitle>
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
 
         {loading ? (
-          <div className="admin-loading">
-            <div className="spinner"></div>
-            <p>Loading vendors list...</p>
-          </div>
-        ) : (
+          <PrintPageSkeleton label="Loading vendors" panels={2} />
+        ) : error && vendors.length === 0 ? null : (
           <>
-            <section className="admin-mini-stats">
-              <div className="admin-mini-card">
-                <p>Total Vendors</p>
-                <h2>{vendors.length}</h2>
-                <span className="text-blue">Registered vendors</span>
-              </div>
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <PrintStat icon={Truck} label="Total Vendors" value={vendors.length} />
+              <PrintStat icon={CircleCheck} label="Active Vendors" value={active} />
+              <PrintStat icon={Ban} label="Blocked" value={blocked} />
+              <PrintStat icon={PackageOpen} label="Orders in Progress" value={openOrders} />
+            </div>
 
-              <div className="admin-mini-card">
-                <p>Active Vendors</p>
-                <h2>{vendors.filter((v) => v.is_active).length}</h2>
-                <span className="text-green">Available</span>
-              </div>
+            <Card className={PANEL}>
+              <CardHeader>
+                <CardTitle className="text-xl tracking-tight">Add Vendor</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <form onSubmit={addVendor} className="flex flex-col gap-6" noValidate>
+                  <VendorFields prefix="vendor" form={form} errors={errors} disabled={adding} onChange={setForm} phoneRequired />
+                  <Button type="submit" className="h-10 w-full rounded-full px-4 sm:w-fit" disabled={adding}>
+                    {adding ? <Spinner data-icon="inline-start" /> : <Plus data-icon="inline-start" />}
+                    {adding ? "Adding…" : "Add Vendor"}
+                  </Button>
+                </form>
+              </CardContent>
+            </Card>
 
-              <div className="admin-mini-card">
-                <p>Blocked</p>
-                <h2>{vendors.filter((v) => !v.is_active).length}</h2>
-                <span className="text-red">Unavailable</span>
-              </div>
-
-              <div className="admin-mini-card">
-                <p>Total Actions</p>
-                <h2>{vendors.length}</h2>
-                <span className="text-purple">Registered vendor contacts</span>
-              </div>
-            </section>
-
-            <section className="admin-panel">
-              <div className="admin-panel-title">
-                <div>
-                  <h2>Add Vendor</h2>
-                  <p>Add a printing vendor for future order assignment.</p>
-                </div>
-              </div>
-
-              <form className="admin-form-grid" onSubmit={addVendor}>
-                <div className="admin-input-group">
-                  <label>Vendor Name</label>
-                  <input
-                    type="text"
-                    value={vendorName}
-                    onChange={(e) => setVendorName(e.target.value)}
-                    placeholder="Enter vendor name"
-                    required
+            <Card className={PANEL}>
+              <CardHeader>
+                <CardTitle className="text-xl tracking-tight">Vendor List</CardTitle>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-4">
+                {vendors.length > 0 && (
+                  <PeopleToolbar
+                    query={query}
+                    onQueryChange={setQuery}
+                    placeholder="Search by name, email, phone or address"
+                    filter={filter}
+                    onFilterChange={setFilter}
+                    filters={VENDOR_FILTERS}
                   />
-                </div>
+                )}
 
-                <div className="admin-input-group">
-                  <label>Email Address</label>
-                  <input
-                    type="email"
-                    value={vendorEmail}
-                    onChange={(e) => setVendorEmail(e.target.value)}
-                    placeholder="Enter vendor email"
-                    required
-                  />
-                </div>
-
-                <div className="admin-input-group">
-                  <label>Phone Number</label>
-                  <input
-                    type="tel"
-                    value={vendorPhone}
-                    onChange={(e) =>
-                      setVendorPhone(e.target.value.replace(/\D/g, ""))
-                    }
-                    placeholder="Enter phone number"
-                    maxLength="15"
-                    required
-                  />
-                </div>
-
-                <div className="admin-input-group">
-                  <label>Location / Address</label>
-                  <input
-                    type="text"
-                    value={vendorAddress}
-                    onChange={(e) => setVendorAddress(e.target.value)}
-                    placeholder="Enter address (e.g. Kathmandu)"
-                  />
-                </div>
-
-                <div style={{ gridColumn: "span 2", marginTop: "10px" }}>
-                  <button type="submit" className="admin-btn primary">
-                    + Add Vendor
-                  </button>
-                </div>
-              </form>
-
-              {notice && <p className="admin-form-message">{notice}</p>}
-            </section>
-
-            <section className="admin-panel">
-              <div className="admin-panel-title">
-                <div>
-                  <h2>Vendor List</h2>
-                  <p>View vendor availability and details.</p>
-                </div>
-              </div>
-
-              <div className="admin-table-wrap">
-                <table className="admin-data-table">
-                  <thead>
-                    <tr>
-                      <th>Vendor</th>
-                      <th>Email</th>
-                      <th>Phone</th>
-                      <th>Location</th>
-                      <th>Status</th>
-                      <th>Action</th>
-                    </tr>
-                  </thead>
-
-                  <tbody>
-                    {vendors.length === 0 ? (
-                      <tr>
-                        <td colSpan="6" style={{ textAlign: "center", padding: "20px" }}>
-                          No vendors registered.
-                        </td>
-                      </tr>
-                    ) : (
-                      vendors.map((vendor) => (
-                        <tr key={vendor.id}>
-                          <td>{vendor.name}</td>
-                          <td>{vendor.email}</td>
-                          <td>{vendor.phone || "N/A"}</td>
-                          <td>{vendor.address || "N/A"}</td>
-                          <td>
-                            <span
-                              className={`admin-pill ${
-                                vendor.is_active ? "active" : "blocked"
-                              }`}
-                            >
+                {shown.length === 0 ? (
+                  <Empty className="border">
+                    <EmptyHeader>
+                      <EmptyMedia variant="icon">
+                        <Truck />
+                      </EmptyMedia>
+                      <EmptyTitle>{vendors.length === 0 ? "No Vendors Registered" : "No Vendors Match"}</EmptyTitle>
+                      {vendors.length !== 0 && (
+                        <EmptyDescription>Try a different search term or pick another filter.</EmptyDescription>
+                      )}
+                    </EmptyHeader>
+                  </Empty>
+                ) : (
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Vendor</TableHead>
+                        <TableHead>Email</TableHead>
+                        <TableHead>Phone</TableHead>
+                        <TableHead>Location</TableHead>
+                        <TableHead className="text-right">Orders</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead>Action</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {shown.map((vendor) => (
+                        <TableRow key={vendor.id} className={vendor.is_active ? undefined : "bg-muted/40"}>
+                          <TableCell>
+                            <div className="flex max-w-64 flex-col gap-0.5">
+                              <button
+                                type="button"
+                                className="rounded-sm text-left font-medium whitespace-normal underline underline-offset-4 outline-none hover:text-signal focus-visible:ring-3 focus-visible:ring-ring/50"
+                                aria-label={`Open the details of ${vendor.name}`}
+                                onClick={() => openVendor(vendor.id)}
+                              >
+                                {vendor.name}
+                              </button>
+                              {vendor.notes && <span className="text-xs whitespace-normal text-muted-foreground">{vendor.notes}</span>}
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-muted-foreground">{vendor.email}</TableCell>
+                          <TableCell className="tabular-nums">{vendor.phone || "Not Given"}</TableCell>
+                          <TableCell>{vendor.address || "Not Given"}</TableCell>
+                          <TableCell className="text-right">
+                            <div className="flex flex-col items-end gap-0.5">
+                              <span className="font-medium tabular-nums">{vendor.order_count ?? 0} orders</span>
+                              <span className="text-xs text-muted-foreground tabular-nums">
+                                {vendor.open_order_count ?? 0} open · {(vendor.total_cards_printed ?? 0).toLocaleString("en-US")} cards
+                              </span>
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant={vendor.is_active ? "default" : "destructive"}>
                               {vendor.is_active ? "Active" : "Blocked"}
-                            </span>
-                          </td>
-                          <td>
-                            <button
-                              className={`admin-icon-action ${
-                                vendor.is_active ? "danger" : ""
-                              }`}
-                              onClick={() => toggleVendor(vendor.id, vendor.is_active)}
-                            >
-                              {vendor.is_active ? "Block" : "Activate"}
-                            </button>
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </section>
+                            </Badge>
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-2">
+                              <Button size="sm" variant="outline" className="rounded-full" aria-label={`Details of ${vendor.name}`} onClick={() => openVendor(vendor.id)}>
+                                <PanelRight data-icon="inline-start" />
+                                Details
+                              </Button>
+                              <Button size="sm" variant="outline" className="rounded-full" aria-label={`Edit ${vendor.name}`} onClick={() => setEdit({ vendor, open: true })}>
+                                <Pencil data-icon="inline-start" />
+                                Edit
+                              </Button>
+                              {vendor.is_active ? (
+                                <Button size="sm" variant="ghost" className="rounded-full text-destructive" disabled={busyId === vendor.id} aria-label={`Block ${vendor.name}`} onClick={() => setBlockTarget(vendor)}>
+                                  Block
+                                </Button>
+                              ) : (
+                                <Button size="sm" className="rounded-full" disabled={busyId === vendor.id} aria-label={`Activate ${vendor.name}`} onClick={() => setActive(vendor, true)}>
+                                  Activate
+                                </Button>
+                              )}
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                )}
+              </CardContent>
+            </Card>
           </>
         )}
-      </main>
-    </div>
+      </PageBody>
+
+      {/* Edit and Block open over the panel, which stays open and shows the result. */}
+      <VendorDetailSheet
+        vendorId={vendorId}
+        row={vendors.find((vendor) => vendor.id === vendorId) || null}
+        vendor={detail.data && !detail.data.not_found ? detail.data : null}
+        missing={Boolean(detail.data?.not_found)}
+        error={detail.error}
+        loading={detail.loading}
+        onRetry={detail.reload}
+        onClose={closeVendor}
+        onCloseAutoFocus={opener.returnFocus}
+        onEdit={(vendor) => setEdit({ vendor, open: true })}
+        onBlock={setBlockTarget}
+        onActivate={(vendor) => setActive(vendor, true)}
+        busy={Boolean(busyId)}
+      />
+
+      <VendorEditDialog
+        vendor={edit.vendor}
+        open={edit.open}
+        onOpenChange={(open) => setEdit((current) => ({ ...current, open }))}
+        onSaved={(updated) => { applyVendor(updated); setRound((current) => current + 1); detail.reload(); }}
+      />
+
+      <PrintConfirm
+        open={Boolean(blockTarget)}
+        onOpenChange={(open) => !open && setBlockTarget(null)}
+        title={`Block ${blockTarget?.name || "Vendor"}`}
+        description={blockOpen > 0
+          ? `${blockTarget?.name} still has ${blockOpen} open ${blockOpen === 1 ? "order" : "orders"}. Reassign ${blockOpen === 1 ? "it" : "them"} on the Orders page.`
+          : `${blockTarget?.name} will no longer be offered for new orders.`}
+        actionLabel="Block Vendor"
+        onConfirm={() => { setActive(blockTarget, false); setBlockTarget(null); }}
+      />
+    </AppShell>
   );
 };
 

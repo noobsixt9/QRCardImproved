@@ -12,9 +12,16 @@ const bcrypt = require('bcrypt')
 const prisma = new PrismaClient()
 
 async function main() {
-  const email    = process.env.ADMIN_EMAIL    || 'admin@qrcard.com'
   const password = process.env.ADMIN_PASSWORD || 'Admin@123456'
-  const username = process.env.ADMIN_USERNAME || 'admin'
+  // Stored like every other account: lower case (src/utils/identity.js). This script is the one
+  // place a reserved name such as "admin" is given out, so only the shape is checked here.
+  const identity = require('../src/utils/identity')
+  const parsedEmail = identity.normalizeEmail(process.env.ADMIN_EMAIL || 'admin@qrcard.com')
+  const parsedName = identity.normalizeUsername(process.env.ADMIN_USERNAME || 'admin')
+  if (!parsedEmail.ok) throw new Error(`ADMIN_EMAIL: ${parsedEmail.message}`)
+  if (!parsedName.ok) throw new Error(`ADMIN_USERNAME: ${parsedName.message}`)
+  const email = parsedEmail.email
+  const username = parsedName.username
 
   const password_hash = await bcrypt.hash(password, 12)
 
@@ -22,6 +29,7 @@ async function main() {
     where: { username },
     update: {
       email,
+      email_key: identity.emailIdentityKey(email),
       password_hash,
       role:        'ADMIN',
       is_active:   true,
@@ -29,6 +37,7 @@ async function main() {
     },
     create: {
       email,
+      email_key: identity.emailIdentityKey(email),
       username,
       password_hash,
       role:        'ADMIN',

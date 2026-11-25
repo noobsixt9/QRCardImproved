@@ -12,3 +12,6 @@ yarn-error.log*
 .idea/
 .vscode/
 .gemini/
+Backend/uploads/
+miss.txt
+newmiss.txt

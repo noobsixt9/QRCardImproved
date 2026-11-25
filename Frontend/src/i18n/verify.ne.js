@@ -1,0 +1,128 @@
+/*
+ * Nepali text for verifications. Same keys as verify.en.js.
+ * Kept as they are: QRCard, Gmail, Yahoo, Outlook, domain endings, digits.
+ *
+ * A verification says only what was checked: that the owner can receive email at an
+ * organisation's domain, or (the "admin" strings) that QRCard looked at a document the owner
+ * provided for that organisation. No wording here may say or suggest that the person, their
+ * role, the company or the college was verified, and the disclaimers must stay as plain as they are.
+ */
+export default {
+  /* public icon and panel */
+  "mark.label": "पुष्टि गरिएका कुरा",
+  "panel.title": "पुष्टि गरिएका कुरा",
+  "panel.description": "{name}ले इमेल ठेगानाबाट पुष्टि गर्नुभएका कुरा।",
+  "panel.descriptionAny": "{name}का बारेमा के जाँचिएको छ, र कसरी।",
+  "panel.workplace": "काम गर्ने ठाउँ",
+  "panel.education": "पढाइ",
+  "panel.workMethod": "{domain} को कामको इमेलबाट पुष्टि गरिएको",
+  "panel.studentMethod": "{domain} को कलेजको इमेलबाट पुष्टि गरिएको",
+  "panel.adminMethod.PAN": "QRCard ले यो संस्थाको एउटा कागजात जाँचेको छ (PAN प्रमाणपत्र)",
+  "panel.adminMethod.REGISTRATION": "QRCard ले यो संस्थाको एउटा कागजात जाँचेको छ (कम्पनी दर्ता प्रमाणपत्र)",
+  "panel.adminMethod.STUDENT_ID": "QRCard ले यो संस्थाको एउटा कागजात जाँचेको छ (विद्यार्थी परिचयपत्र)",
+  "panel.adminMethod.OTHER": "QRCard ले यो संस्थाको एउटा कागजात जाँचेको छ",
+  "panel.disclaimerTitle": "यसको अर्थ के हो",
+  "panel.disclaimer": "यसको अर्थ {name}ले यो संस्थाको इमेल पाउन सक्छु भनेर पुष्टि गर्नुभएको छ भन्ने मात्र हो। यसले उहाँको पहिचान, उहाँको पद, वा यो प्रोफाइलमा लेखिएका अरू कुरा साँचो हुन् भन्ने ग्यारेन्टी गर्दैन। QRCard ले अरू केही जाँचेको छैन।",
+  "panel.disclaimerMany": "यसको अर्थ {name}ले माथि लेखिएका हरेक संस्थाको इमेल पाउन सक्छु भनेर पुष्टि गर्नुभएको छ भन्ने मात्र हो। यसले उहाँको पहिचान, उहाँको पद, वा यो प्रोफाइलमा लेखिएका अरू कुरा साँचो हुन् भन्ने ग्यारेन्टी गर्दैन। QRCard ले अरू केही जाँचेको छैन।",
+  "panel.disclaimerAdmin": "यसको अर्थ {name}ले यो संस्थाका लागि दिनुभएको एउटा कागजात QRCard ले हेरेको छ भन्ने मात्र हो। यसले उहाँको पहिचान, उहाँको पद, वा यो प्रोफाइलमा लेखिएका अरू कुरा साँचो हुन् भन्ने ग्यारेन्टी गर्दैन। QRCard ले अरू केही जाँचेको छैन।",
+  "panel.disclaimerAdminMany": "यसको अर्थ {name}ले माथि लेखिएका हरेक संस्थाका लागि दिनुभएको एउटा कागजात QRCard ले हेरेको छ भन्ने मात्र हो। यसले उहाँको पहिचान, उहाँको पद, वा यो प्रोफाइलमा लेखिएका अरू कुरा साँचो हुन् भन्ने ग्यारेन्टी गर्दैन। QRCard ले अरू केही जाँचेको छैन।",
+
+  "month.0": "जनवरी",
+  "month.1": "फेब्रुअरी",
+  "month.2": "मार्च",
+  "month.3": "अप्रिल",
+  "month.4": "मे",
+  "month.5": "जुन",
+  "month.6": "जुलाई",
+  "month.7": "अगस्ट",
+  "month.8": "सेप्टेम्बर",
+  "month.9": "अक्टोबर",
+  "month.10": "नोभेम्बर",
+  "month.11": "डिसेम्बर",
+  "date.monthYear": "{month} {year}",
+
+  /* editor section */
+  "section.title": "पुष्टि",
+  "section.description": "इमेलबाट आफ्नो कार्यस्थल वा कलेज प्रमाणित गर्नुहोस्।",
+  "section.meansTitle": "यो चिह्नको अर्थ",
+  "section.means": "यसको अर्थ तपाईंले त्यो संस्थाको इमेल पाउन सक्छु भनेर पुष्टि गर्नुभएको छ भन्ने मात्र हो। यसले तपाईंको पहिचान वा पदको ग्यारेन्टी गर्दैन, र QRCard ले अरू केही जाँच्दैन। चिह्नमा थिच्दा अरूलाई पनि ठ्याक्कै यही कुरा भनिन्छ।",
+  "section.meansAdmin": "QRCard ले कागजातबाट पुष्टि गरेको हो भने, यसको अर्थ तपाईंले त्यो संस्थाका लागि दिनुभएको एउटा कागजात QRCard ले हेरेको छ भन्ने मात्र हो। अरूले कागजातको किसिम र महिना मात्र देख्छन्, त्यसको नम्बर वा भित्रको विवरण कहिल्यै देख्दैनन्।",
+  "section.privacy": "अरूले संस्थाको नाम, तपाईंको ठेगानाको @ पछिको भाग र पुष्टि गरेको महिना देख्छन्। तपाईंको पूरा इमेल ठेगाना कहिल्यै देखाइँदैन र कोड हालेपछि राखिँदैन।",
+  "section.loading": "पुष्टिको विवरण लोड हुँदै छ",
+  "section.loadFailed": "पुष्टिको विवरण लोड हुन सकेन।",
+
+  "kind.work": "काम गर्ने ठाउँ",
+  "kind.student": "पढाइ",
+  "kind.studentHelp": "कलेजको ठेगाना चाहिन्छ, जस्तै .edu.np वा .ac.uk।",
+
+  "status.none": "पुष्टि भएको छैन",
+  "status.pending": "कोड पठाइयो",
+  "status.active": "पुष्टि भएको",
+  "status.stale": "फेरि पुष्टि गर्नुपर्छ",
+
+  "subject.work": "तपाईंको कार्डमा भएको कम्पनी: {subject}",
+  "subject.student": "तपाईंको कार्डमा भएको शैक्षिक संस्था: {subject}",
+  "subject.team": "{team} को आफ्नो इमेल ठेगाना प्रयोग गर्नुहोस्।",
+  "subject.missingWorkTitle": "पहिले कम्पनी थप्नुहोस्",
+  "subject.missingWork": "पहिले कम्पनी थपेर प्रकाशित गर्नुहोस्।",
+  "subject.missingStudentTitle": "पहिले शैक्षिक संस्था थप्नुहोस्",
+  "subject.missingStudent": "पहिले आफ्नो शैक्षिक संस्था थपेर प्रकाशित गर्नुहोस्।",
+  "subject.unpublished": "प्रमाणित गर्नुअघि आफ्ना परिवर्तन प्रकाशित गर्नुहोस्।",
+
+  "active.body": "{date} देखि {domain} को इमेलबाट पुष्टि भएको।",
+  "active.bodyAdmin": "{date} देखि QRCard ले कागजातबाट पुष्टि गरेको।",
+  "stale.body": "तपाईंको कार्डमा अहिले \"{subject}\" छ। देखाउन फेरि प्रमाणित गर्नुहोस्।",
+  "stale.bodyEmpty": "\"{previous}\" अब तपाईंको कार्डमा छैन, त्यसैले यो लुकेको छ।",
+  "stale.bodyAdmin": "तपाईंको कार्डमा अहिले \"{subject}\" छ। देखाउन फेरि प्रमाणित गर्नुहोस्।",
+  "stale.bodyAdminEmpty": "\"{previous}\" अब तपाईंको कार्डमा छैन, त्यसैले यो लुकेको छ।",
+  "revoked.title": "QRCard ले हटाएको",
+  "revoked.body": "{date} मा हटाइयो। तपाईं फेरि प्रमाणित गर्न सक्नुहुन्छ।",
+
+  "form.workEmail": "कामको इमेल",
+  "form.studentEmail": "कलेजको इमेल",
+  "form.emailWorkPlaceholder": "you@yourcompany.com.np",
+  "form.emailStudentPlaceholder": "you@yourcollege.edu.np",
+  "form.emailHelp": "Gmail, Yahoo वा Outlook होइन।",
+  "form.send": "कोड पठाउनुहोस्",
+  "form.sending": "पठाउँदै",
+  "form.code": "6 अङ्कको कोड",
+  "form.codeSentTo": "हामीले {email} मा कोड पठाएका छौँ। यो {minutes} मिनेटसम्म काम गर्छ।",
+  "form.attemptsLeft": "यो कोडका लागि {count} पटक प्रयास बाँकी छ।",
+  "form.verify": "पुष्टि गर्नुहोस्",
+  "form.verifying": "पुष्टि गर्दै",
+  "form.resend": "कोड फेरि पठाउनुहोस्",
+  "form.resendIn": "{seconds} सेकेन्डपछि फेरि पठाउनुहोस्",
+  "form.changeEmail": "अर्को ठेगाना प्रयोग गर्नुहोस्",
+  "form.backToCode": "कोड हाल्नुहोस्",
+
+  "action.verifyWork": "काम गर्ने ठाउँ पुष्टि गर्नुहोस्",
+  "action.verifyStudent": "पढाइ पुष्टि गर्नुहोस्",
+  "action.change": "अर्को ठेगानाबाट पुष्टि गर्नुहोस्",
+  "action.remove": "हटाउनुहोस्",
+  "action.removing": "हटाउँदै",
+  "action.retry": "फेरि प्रयास गर्नुहोस्",
+  "action.cancel": "रद्द गर्नुहोस्",
+
+  "toast.sent": "{email} मा कोड पठाइयो",
+  "toast.verified": "पुष्टि भयो। अब तपाईंको नामको छेउमा चिह्न देखिन्छ।",
+  "toast.verifiedHidden": "पुष्टि भयो। तपाईंको प्रकाशित कार्डसँग मिलेपछि यो देखिन्छ।",
+  "toast.removed": "पुष्टि हटाइयो",
+
+  /* refusals, by the server's code */
+  "error.INVALID_EMAIL": "सही इमेल ठेगाना हाल्नुहोस्।",
+  "error.FREE_MAILBOX": "आफ्नो कार्यालय वा कलेजले दिएको ठेगाना प्रयोग गर्नुहोस्। Gmail, Yahoo वा Outlook जस्ता सार्वजनिक इमेल प्रयोग गर्न मिल्दैन।",
+  "error.DISPOSABLE": "अस्थायी इमेल ठेगाना प्रयोग गर्न मिल्दैन।",
+  "error.NOT_ACADEMIC": "पढाइका लागि .edu.np, .edu, वा देशको कोडसहितको .ac वा .edu मा टुङ्गिने कलेजको ठेगाना प्रयोग गर्नुहोस्।",
+  "error.NOT_STUDENT_PROFILE": "पढाइको पुष्टि विद्यार्थी प्रोफाइलका लागि हो। पहिले प्रोफाइलको किसिम विद्यार्थी बनाएर प्रकाशित गर्नुहोस्।",
+  "error.SUBJECT_MISSING": "पहिले यो विवरण प्रोफाइलमा थपेर प्रकाशित गर्नुहोस्। पुष्टि त्यसैका लागि हुन्छ।",
+  "error.COOLDOWN": "भर्खरै कोड पठाइएको छ। अर्को माग्नुअघि एकछिन पर्खनुहोस्।",
+  "error.EMAIL_UNAVAILABLE": "यो साइटबाट अहिले इमेल पठाउन सकिएन। पछि फेरि प्रयास गर्नुहोस्।",
+  "error.SEND_FAILED": "इमेल पठाउन सकिएन। ठेगाना जाँचेर फेरि प्रयास गर्नुहोस्।",
+  "error.NO_PENDING": "कुनै कोड बाँकी छैन। नयाँ कोड पठाउनुहोस्।",
+  "error.EXPIRED": "त्यो कोडको समय सकिएको छ। नयाँ कोड पठाउनुहोस्।",
+  "error.WRONG_CODE": "त्यो कोड मिलेन। इमेल हेरेर फेरि प्रयास गर्नुहोस्।",
+  "error.TOO_MANY_ATTEMPTS": "धेरै पटक गलत कोड हालियो। नयाँ कोड पठाउनुहोस्।",
+  "error.RATE_LIMITED": "धेरै पटक प्रयास भयो। केही बेर पर्खेर फेरि प्रयास गर्नुहोस्।",
+  "error.NOT_VERIFIED": "हटाउनका लागि कुनै पुष्टि छैन।",
+  "error.codeLength": "कोडका 6 वटै अङ्क हाल्नुहोस्।",
+}

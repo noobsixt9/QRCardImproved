@@ -1,12 +1,26 @@
-const QRCode = require('qrcode')
 const prisma = require('../../config/db')
 const { buildVCard } = require('../../utils/vcard')
+const { qrDataUrl } = require('../../utils/qrImage')
+const { urlFor } = require('../../config/surfaces')
 
-const QR_OPTIONS = { width: 300, margin: 2, errorCorrectionLevel: 'M' }
+/**
+ * What the online code holds: the short scan address. The site opens the profile from
+ * it and counts the visit as a scan of the printed code. Codes made before this address
+ * existed hold /u/<username>; they keep working and count as a shared link.
+ */
+function onlineAddress(username) {
+  // A printed code opens the public profile: always on the site address (config/surfaces.js).
+  return urlFor('site', `/s/${username}`)
+}
+
+// The same address always gives the same image, so comparing images tells whether a
+// stored code still holds the current address.
+function onlineImage(username) {
+  return qrDataUrl(onlineAddress(username))
+}
 
 async function generateOnlineQR(userId, username) {
-  const url = `${process.env.CLIENT_BASE_URL}/u/${username}`
-  const qr_data_url = await QRCode.toDataURL(url, QR_OPTIONS)
+  const qr_data_url = await onlineImage(username)
 
   const qr = await prisma.qRCode.upsert({
     where: { user_id_type: { user_id: userId, type: 'ONLINE' } },
@@ -17,6 +31,7 @@ async function generateOnlineQR(userId, username) {
   return {
     type: qr.type,
     qr_data_url: qr.qr_data_url,
+    url: onlineAddress(username),
     scan_count: qr.scan_count,
     created_at: qr.created_at,
     updated_at: qr.updated_at,
@@ -32,7 +47,7 @@ async function generateOfflineQR(userId, username) {
   }
 
   const vcard_content = buildVCard(profile, username)
-  const qr_data_url = await QRCode.toDataURL(vcard_content, QR_OPTIONS)
+  const qr_data_url = await qrDataUrl(vcard_content)
 
   const qr = await prisma.qRCode.upsert({
     where: { user_id_type: { user_id: userId, type: 'OFFLINE' } },
@@ -49,20 +64,39 @@ async function generateOfflineQR(userId, username) {
   }
 }
 
+/**
+ * Brings a stored online code up to the current address (an older code holds /u/…, and
+ * a code also goes stale if the site address changes). Returns the row to show.
+ * The scan count and the creation date are kept.
+ */
+async function refreshOnlineQR(online, username) {
+  if (!online || !username) return online
+  const expected = await onlineImage(username)
+  if (online.qr_data_url === expected) return online
+  return prisma.qRCode.update({ where: { id: online.id }, data: { qr_data_url: expected } })
+}
+
 async function getUserQRCodes(userId) {
-  const [profile, codes] = await Promise.all([
+  const [user, profile, codes, legacyVisits] = await Promise.all([
+    prisma.user.findUnique({ where: { id: userId }, select: { username: true } }),
     prisma.profile.findUnique({ where: { user_id: userId } }),
     prisma.qRCode.findMany({ where: { user_id: userId } }),
+    // Visits from before sources were told apart (see prisma/relabel-scan-sources.js).
+    prisma.scanEvent.count({ where: { user_id: userId, event_type: 'SCAN', source: 'unknown' } }),
   ])
 
-  const online = codes.find((c) => c.type === 'ONLINE') || null
+  const online = await refreshOnlineQR(codes.find((c) => c.type === 'ONLINE') || null, user?.username)
   const offline = codes.find((c) => c.type === 'OFFLINE') || null
 
   return {
     profile_updated_at: profile?.updated_at || null,
+    // More than zero: this account was shared before the scan address existed, so codes
+    // printed back then are still out there and count as a shared link.
+    legacy_visits: legacyVisits,
     online: online
       ? {
           qr_data_url: online.qr_data_url,
+          url: onlineAddress(user.username),
           scan_count: online.scan_count,
           created_at: online.created_at,
           updated_at: online.updated_at,
@@ -98,8 +132,10 @@ async function deleteQR(userId, type) {
 }
 
 module.exports = {
+  onlineAddress,
   generateOnlineQR,
   generateOfflineQR,
+  refreshOnlineQR,
   getUserQRCodes,
   deleteQR,
 }

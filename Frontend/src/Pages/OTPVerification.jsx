@@ -1,113 +1,102 @@
 import { useState, useEffect, useRef } from "react";
-import { useSearchParams, useNavigate } from "react-router-dom";
-import Header from "../Component/Header";
-import "../CSS/Register.css";
-import "../CSS/VerifyOTP.css";
-import { API_URL } from "../config/api";
+import { Navigate, useLocation, useSearchParams, useNavigate } from "react-router-dom";
+import { REGEXP_ONLY_DIGITS } from "input-otp";
+import RecaptchaWidget from "../Component/RecaptchaWidget";
+import { useRecaptchaScript } from "@/hooks/use-recaptcha-script";
+import { API_URL, publicHeaders } from "../config/api";
+import { RECAPTCHA_INVISIBLE, RECAPTCHA_V3 } from "../config/recaptcha";
+import { useAuthText } from "@/i18n/use-auth-text";
+import { authErrorText } from "@/lib/auth-errors";
+import { LanguageSwitch } from "@/components/app/language-switch";
+import { describeError, formatPhone, isNepaliMobile, nationalDigits, toE164 } from "@/components/app/auth/phone-format";
+import { usePhoneText } from "@/i18n/use-phone-text";
+import { phoneAuthApi } from "@/services/saasApi";
+import { PasswordInput } from "@/components/app/password-input";
+import { AuthLayout, CaptchaRow, FormMessage } from "@/components/app/auth-layout";
+import { Button } from "@/components/ui/button";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
+import { Spinner } from "@/components/ui/spinner";
 
 
+/*
+ * The 6-digit code page of a PASSWORD RESET: the code that was emailed, or sent by SMS for an
+ * account with a mobile number, then the new password.
+ *
+ * It is no longer part of signing up. An email sign-up is confirmed from a link (Pages/
+ * CheckEmail.jsx, Pages/ConfirmAccount.jsx) and a mobile-number sign-up enters its SMS code on
+ * the Register page itself, so an old /verify-otp?purpose=REGISTRATION address goes to Register.
+ */
 const OTPVerification = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const email = searchParams.get("email") || "";
-  const purpose = searchParams.get("purpose") || "REGISTRATION"; // REGISTRATION or PASSWORD_RESET
+  const purpose = searchParams.get("purpose") || "PASSWORD_RESET";
+  // A password reset for an account with a mobile number arrives as ?phone=98XXXXXXXX: the
+  // code was sent by SMS and is checked against the number instead of an email address.
+  const location = useLocation();
+  const { t: phoneText } = usePhoneText();
+  // This page's own words (the `auth` namespace), in the chosen language.
+  const { t, containerProps } = useAuthText();
+  const captchaMissing = t(RECAPTCHA_INVISIBLE ? "captcha.missing" : "captcha.missingCheckbox");
+  const phoneDigits = nationalDigits(searchParams.get("phone") || "");
+  const phone = purpose === "PASSWORD_RESET" && isNepaliMobile(phoneDigits) ? toE164(phoneDigits) : "";
+  const devNote = Boolean(phone && location.state?.devNote);
+  // Asking for another SMS needs a token for the "forgot password" action (v3 gives one silently).
+  const resendRecaptchaRef = useRef(null);
 
-  const [otp, setOtp] = useState(["", "", "", "", "", ""]);
+  const [otp, setOtp] = useState("");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [loading, setLoading] = useState(false);
-  const [resendCountdown, setResendCountdown] = useState(60);
+  const [resendCountdown, setResendCountdown] = useState(() => {
+    const given = Number(location.state?.resendAfter);
+    return Number.isFinite(given) && given > 0 ? Math.min(Math.ceil(given), 3600) : 60;
+  });
   const [isResetFlow, setIsResetFlow] = useState(false);
   const [resetToken, setResetToken] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
 
-  const inputRefs = useRef([]);
+  // The same reCAPTCHA widget, and the same key, as the other forms.
+  const recaptchaRef = useRef(null);
+  useRecaptchaScript();
 
-  const siteKey = import.meta.env.VITE_RECAPTCHA_SITE_KEY || "6LeIxAcTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI"; // Fallback to Google test key
-
+  // Countdown before the code can be sent again
   useEffect(() => {
-    // Dynamically load Google reCAPTCHA v2 script
-    const script = document.createElement("script");
-    script.src = "https://www.google.com/recaptcha/api.js";
-    script.async = true;
-    script.defer = true;
-    document.body.appendChild(script);
-
-    // Countdown timer for resending OTP
-    let timer;
-    if (resendCountdown > 0) {
-      timer = setTimeout(() => setResendCountdown(resendCountdown - 1), 1000);
-    }
-
-    return () => {
-      document.body.removeChild(script);
-      if (timer) clearTimeout(timer);
-    };
+    if (resendCountdown <= 0) return;
+    const timer = setTimeout(() => setResendCountdown((n) => n - 1), 1000);
+    return () => clearTimeout(timer);
   }, [resendCountdown]);
-
-  const handleChange = (element, index) => {
-    if (isNaN(element.value)) return false;
-
-    setOtp([...otp.map((d, idx) => (idx === index ? element.value : d))]);
-
-    // Focus next input
-    if (element.value !== "" && index < 5) {
-      inputRefs.current[index + 1].focus();
-    }
-  };
-
-  const handleKeyDown = (e, index) => {
-    if (e.key === "Backspace") {
-      if (otp[index] === "" && index > 0) {
-        inputRefs.current[index - 1].focus();
-      }
-    }
-  };
-
-  const handlePaste = (e) => {
-    e.preventDefault();
-    const data = e.clipboardData.getData("text").trim();
-    if (data.length === 6 && !isNaN(data)) {
-      const otpArray = data.split("");
-      setOtp(otpArray);
-      inputRefs.current[5].focus();
-    }
-  };
 
   const handleVerify = async (e) => {
     e.preventDefault();
     setError("");
     setSuccess("");
 
-    const otpCode = otp.join("");
+    const otpCode = otp;
     if (otpCode.length !== 6) {
-      setError("Please enter the 6-digit OTP.");
+      setError(t("code.error.length"));
       return;
     }
 
     // Get reCAPTCHA response token
-    const recaptchaToken = window.grecaptcha?.getResponse();
+    const recaptchaToken = await recaptchaRef.current?.getTokenAsync();
     if (!recaptchaToken) {
-      setError("Please complete the reCAPTCHA verification.");
+      setError(captchaMissing);
       return;
     }
 
     setLoading(true);
 
     try {
-      // Use the correct endpoint per purpose
-      const endpoint = purpose === "REGISTRATION"
-        ? `${API_URL}/auth/register/verify-otp`
-        : `${API_URL}/auth/verify-otp`;
-
-      const response = await fetch(endpoint, {
+      const response = await fetch(`${API_URL}/auth/verify-otp`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: publicHeaders(),
         body: JSON.stringify({
-          email,
-          otp:  purpose === "REGISTRATION" ? otpCode : undefined,
-          code: purpose !== "REGISTRATION" ? otpCode : undefined,
+          email: phone ? undefined : email,
+          phone: phone || undefined,
+          code: otpCode,
           purpose,
           recaptchaToken,
         }),
@@ -116,28 +105,21 @@ const OTPVerification = () => {
       const result = await response.json();
 
       if (!response.ok) {
-        throw new Error(result.message || "Verification failed");
-      }
-
-      setSuccess("OTP Verified Successfully!");
-
-      if (purpose === "REGISTRATION") {
-        const token = result.data?.token;
-        const user  = result.data?.user;
-        if (token && user) {
-          localStorage.setItem("token", token);
-          localStorage.setItem("user", JSON.stringify(user));
-          localStorage.setItem("userRole", user.role?.toLowerCase());
+        if (phone) {
+          const described = describeError({ status: response.status, body: result });
+          throw new Error(described.key ? phoneText(described.key, described.vars) : described.message);
         }
-        setTimeout(() => navigate("/dashboard"), 1500);
-      } else if (purpose === "PASSWORD_RESET") {
-        setResetToken(result.data?.reset_token || result.data?.token || "");
-        setIsResetFlow(true);
+        throw new Error(authErrorText(result, t, t("code.error.failed")));
       }
+
+      setSuccess(t("code.verified"));
+
+      setResetToken(result.data?.reset_token || result.data?.token || "");
+      setIsResetFlow(true);
     } catch (err) {
       setError(err.message);
       // Reset reCAPTCHA widget
-      window.grecaptcha?.reset();
+      recaptchaRef.current?.reset();
     } finally {
       setLoading(false);
     }
@@ -146,15 +128,30 @@ const OTPVerification = () => {
   const handleResend = async () => {
     setError("");
     setSuccess("");
-    setOtp(["", "", "", "", "", ""]);
-    window.grecaptcha?.reset();
+    setOtp("");
+    recaptchaRef.current?.reset();
+
+    // By SMS: the same request the "Forgot Password" form makes, with its own limits.
+    if (phone) {
+      try {
+        const token = await resendRecaptchaRef.current?.getTokenAsync();
+        if (!token) throw new Error(captchaMissing);
+        const data = await phoneAuthApi.requestReset(phone, token);
+        setSuccess(phoneText("code.resent"));
+        setResendCountdown(data?.resend_after || 60);
+      } catch (err) {
+        const described = describeError(err);
+        if (described.retryAfter) setResendCountdown(Math.min(described.retryAfter, 3600));
+        setError(described.key ? phoneText(described.key, described.vars) : described.message);
+      }
+      return;
+    }
 
     try {
       const response = await fetch(`${API_URL}/auth/resend-otp`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
+        // The page's language goes with the request: the new code's email is written in it.
+        headers: publicHeaders(),
         body: JSON.stringify({
           email,
           purpose,
@@ -164,10 +161,10 @@ const OTPVerification = () => {
       const result = await response.json();
 
       if (!response.ok) {
-        throw new Error(result.message || "Failed to resend OTP");
+        throw new Error(authErrorText(result, t, t("code.error.resend")));
       }
 
-      setSuccess("A new OTP has been sent to your email.");
+      setSuccess(t("code.resent"));
       setResendCountdown(60);
     } catch (err) {
       setError(err.message);
@@ -180,12 +177,12 @@ const OTPVerification = () => {
     setSuccess("");
 
     if (newPassword.length < 8) {
-      setError("Password must be at least 8 characters long.");
+      setError(t("reset.error.short"));
       return;
     }
 
     if (newPassword !== confirmPassword) {
-      setError("Passwords do not match.");
+      setError(t("reset.error.mismatch"));
       return;
     }
 
@@ -194,9 +191,7 @@ const OTPVerification = () => {
     try {
       const response = await fetch(`${API_URL}/auth/reset-password`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
+        headers: publicHeaders(),
         body: JSON.stringify({
           token: resetToken,
           password: newPassword,
@@ -206,10 +201,10 @@ const OTPVerification = () => {
       const result = await response.json();
 
       if (!response.ok) {
-        throw new Error(result.message || "Failed to reset password");
+        throw new Error(authErrorText(result, t, t("reset.error.failed")));
       }
 
-      setSuccess("Password updated successfully! Redirecting to login...");
+      setSuccess(t("reset.done"));
       setTimeout(() => {
         navigate("/login");
       }, 2000);
@@ -220,123 +215,89 @@ const OTPVerification = () => {
     }
   };
 
+  const stage = {
+    heading: phone ? phoneText("code.stageHeading") : t("code.stageHeading"),
+    body: phone ? undefined : t("code.stageBody"),
+    code: otp,
+  };
+
+  // "We sent a 6-digit code to you@example.com." with the address set apart, wherever the
+  // sentence of the chosen language puts it.
+  const [beforeEmail, afterEmail = ""] = t("code.sentTo").split("{email}");
+  const sentTo = <>{beforeEmail}<span className="font-medium text-foreground">{email || t("code.yourEmail")}</span>{afterEmail}</>;
+
+  // Only a password reset is finished here.
+  if (purpose !== "PASSWORD_RESET") return <Navigate to="/register" replace />;
+
+  if (isResetFlow) {
+    return (
+      <AuthLayout stage={{ heading: t("reset.stageHeading"), body: t("reset.stageBody"), flipped: true }} title={t("reset.title")} description={t("reset.description")} textProps={containerProps()} headerActions={<LanguageSwitch />}>
+        <form onSubmit={handlePasswordReset} {...containerProps()}>
+          <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor="new-password">{t("reset.new")}</FieldLabel>
+              <PasswordInput showLabel={t("field.showPassword")} hideLabel={t("field.hidePassword")} id="new-password" autoComplete="new-password" placeholder={t("field.passwordPlaceholder")} className="h-10" autoFocus
+                value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="confirm-password">{t("reset.confirm")}</FieldLabel>
+              <PasswordInput showLabel={t("field.showPassword")} hideLabel={t("field.hidePassword")} id="confirm-password" autoComplete="new-password" placeholder={t("reset.confirmPlaceholder")} className="h-10"
+                value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} required />
+            </Field>
+            <FormMessage error={error} success={success} />
+            <Button type="submit" size="lg" className="h-11 rounded-full" disabled={loading}>
+              {loading && <Spinner data-icon="inline-start" />}
+              {loading ? t("reset.submitting") : t("reset.submit")}
+            </Button>
+          </FieldGroup>
+        </form>
+      </AuthLayout>
+    );
+  }
+
   return (
-    <div className="page-wrapper">
-      <Header />
-      <main className="auth-container">
-        <section className="auth-sidebar">
-          <h2>Security Verification</h2>
-          <p>
-            We take your security seriously. Please complete the OTP and reCAPTCHA checks to continue.
-          </p>
-          <div className="mini-card-preview-login">
-            <h4>Update once. Share anytime.</h4>
-            <p>Your secure digital business card is just a step away.</p>
-          </div>
-        </section>
-
-        <section className="auth-form-section">
-          <div className="form-box">
-            {!isResetFlow ? (
-              <>
-                <h2>Verify OTP</h2>
-                <p className="form-subtitle">
-                  We've sent a 6-digit OTP code to <strong>{email || "your email"}</strong>
-                </p>
-
-                <form onSubmit={handleVerify}>
-                  <div className="otp-inputs-wrapper" onPaste={handlePaste}>
-                    {otp.map((data, index) => (
-                      <input
-                        key={index}
-                        type="text"
-                        maxLength="1"
-                        ref={(el) => (inputRefs.current[index] = el)}
-                        value={data}
-                        onChange={(e) => handleChange(e.target, index)}
-                        onKeyDown={(e) => handleKeyDown(e, index)}
-                        className="otp-input-field"
-                      />
-                    ))}
-                  </div>
-
-                  <div className="recaptcha-outer-container">
-                    <div className="g-recaptcha" data-sitekey={siteKey}></div>
-                  </div>
-
-                  {error && <p className="auth-error-message">{error}</p>}
-                  {success && <p className="auth-success-message">{success}</p>}
-
-                  <button
-                    type="submit"
-                    className="btn-auth-primary"
-                    disabled={loading}
-                  >
-                    {loading ? "Verifying..." : "Verify & Proceed"}
-                  </button>
-
-                  <div className="otp-resend-section">
-                    {resendCountdown > 0 ? (
-                      <p className="countdown-text">
-                        Resend OTP in <span>{resendCountdown}s</span>
-                      </p>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={handleResend}
-                        className="btn-resend-otp"
-                      >
-                        Resend OTP
-                      </button>
-                    )}
-                  </div>
-                </form>
-              </>
-            ) : (
-              <>
-                <h2>Reset Password</h2>
-                <p className="form-subtitle">Choose a strong password for your account</p>
-
-                <form onSubmit={handlePasswordReset}>
-                  <div className="input-group">
-                    <label>New Password</label>
-                    <input
-                      type="password"
-                      placeholder="Enter new password (min 8 chars)"
-                      value={newPassword}
-                      onChange={(e) => setNewPassword(e.target.value)}
-                      required
-                    />
-                  </div>
-
-                  <div className="input-group">
-                    <label>Confirm Password</label>
-                    <input
-                      type="password"
-                      placeholder="Confirm new password"
-                      value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                      required
-                    />
-                  </div>
-
-                  {error && <p className="auth-error-message">{error}</p>}
-                  {success && <p className="auth-success-message">{success}</p>}
-
-                  <button
-                    type="submit"
-                    className="btn-auth-primary"
-                    disabled={loading}
-                  >
-                    {loading ? "Updating..." : "Reset Password"}
-                  </button>
-                </form>
-              </>
-            )}
-          </div>
-        </section>
-      </main>
-    </div>
+    <AuthLayout
+      stage={stage}
+      title={t("code.title")}
+      textProps={containerProps()}
+      headerActions={<LanguageSwitch />}
+      description={phone
+        ? phoneText("code.sentToMaybe", { phone: formatPhone(phone) })
+        : sentTo}
+      footer={
+        resendCountdown > 0 ? (
+          <span className="tabular-nums">{t("code.resendIn", { seconds: resendCountdown })}</span>
+        ) : phone && !RECAPTCHA_V3 ? (
+          // A second reCAPTCHA box on this page would only confuse: ask again from the form itself.
+          <Button type="button" variant="link" className="h-auto p-0" onClick={() => navigate("/login")}>{phoneText("code.resendOnLogin")}</Button>
+        ) : (
+          <Button type="button" variant="link" className="h-auto p-0" onClick={handleResend}>{t("code.resend")}</Button>
+        )
+      }
+    >
+      <form onSubmit={handleVerify} {...containerProps()}>
+        <FieldGroup>
+          <Field>
+            <FieldLabel htmlFor="otp">{t("code.label")}</FieldLabel>
+            <InputOTP id="otp" maxLength={6} pattern={REGEXP_ONLY_DIGITS} value={otp} onChange={setOtp} autoFocus autoComplete="one-time-code" inputMode="numeric">
+              <InputOTPGroup className="w-full justify-center">
+                {[0, 1, 2, 3, 4, 5].map((i) => (
+                  <InputOTPSlot key={i} index={i} className="h-12 flex-1 text-lg" />
+                ))}
+              </InputOTPGroup>
+            </InputOTP>
+          </Field>
+          <CaptchaRow localized><RecaptchaWidget ref={recaptchaRef} widgetKey="otp" /></CaptchaRow>
+          {phone && RECAPTCHA_V3 && <RecaptchaWidget ref={resendRecaptchaRef} widgetKey="forgot" />}
+          {devNote && <FormMessage success={phoneText("code.devNote")} />}
+          <FormMessage error={error} success={success} />
+          <Button type="submit" size="lg" className="h-11 rounded-full" disabled={loading}>
+            {loading && <Spinner data-icon="inline-start" />}
+            {loading ? t("code.submitting") : t("code.submit")}
+          </Button>
+        </FieldGroup>
+      </form>
+    </AuthLayout>
   );
 };
 

@@ -9,6 +9,15 @@ async function generateBio(req, res, next) {
   }
 }
 
+async function generateFollowUp(req, res, next) {
+  try {
+    const data = await aiService.generateFollowUp(req.user.id, req.body || {}, { templateOnly: Boolean(req.planLimit) })
+    res.status(200).json({ success: true, data })
+  } catch (err) {
+    next(err)
+  }
+}
+
 async function completeness(req, res, next) {
   try {
     const data = await aiService.getCompletenessSuggestions(req.user.id)
@@ -18,4 +27,4 @@ async function completeness(req, res, next) {
   }
 }
 
-module.exports = { generateBio, completeness }
+module.exports = { generateBio, generateFollowUp, completeness }

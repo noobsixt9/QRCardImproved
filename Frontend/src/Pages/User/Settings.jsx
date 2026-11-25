@@ -1,16 +1,59 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import Sidebar from "../../Component/User/Sidebar";
-import ConfirmModal from "../../Component/ConfirmModal";
-import "../../CSS/User/Settings.css";
+import { Link, useSearchParams } from "react-router-dom";
+import { ArrowRight, Bell, CircleAlert, Eye, KeyRound, Palette, Trash2, TriangleAlert, UserRound } from "lucide-react";
+import { toast } from "sonner";
+import { AppShell } from "@/components/app/app-shell";
+import { PageBody, PageHeader, PANEL } from "@/components/app/page";
+import { SettingList, SettingRow } from "@/components/app/account/setting-row";
+import { useMediaQuery } from "@/components/app/account/use-media-query";
+import { PasswordLastChanged, SignedInDevicesCard } from "@/components/app/account/session-security";
+import { EmailPreferencesCard } from "@/components/app/notifications/email-preferences-card";
+import { ReferEarnCard } from "@/components/app/rewards/refer-earn-card";
+import {
+  AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Spinner } from "@/components/ui/spinner";
+import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useTheme } from "@/hooks/use-theme";
+import { useSessionText } from "@/i18n/use-session-text";
+import { usePhoneText } from "@/i18n/use-phone-text";
+import { MobileNumberRow } from "@/components/app/auth/phone-settings-row";
+import { DownloadDataCard } from "@/components/app/security/download-data-card";
+import { EmailChangeRow } from "@/components/app/security/email-change-row";
+import { TwoStepCard } from "@/components/app/security/two-step-card";
+import { UsernameRow } from "@/components/app/security/username-row";
+import { replaceToken, signOut } from "@/lib/session";
+import { cn } from "@/lib/utils";
 import { API_URL, getHeaders } from "../../config/api";
 import { invalidate, CACHE } from "../../utils/cache";
 
+const SECTIONS = [
+  { key: "account",       label: "Account",       icon: UserRound },
+  { key: "security",      label: "Security",      icon: KeyRound },
+  { key: "privacy",       label: "Privacy",       icon: Eye },
+  { key: "notifications", label: "Notifications", icon: Bell },
+  { key: "appearance",    label: "Appearance",    icon: Palette },
+  { key: "danger",        label: "Danger Zone",   icon: TriangleAlert },
+];
+
 const Settings = () => {
-  const navigate = useNavigate();
 
   // Read-only identity from localStorage
-  const [storedUser, setStoredUser] = useState({ username: "", email: "" });
+  const [storedUser] = useState(() => {
+    try {
+      const u = JSON.parse(localStorage.getItem("user") || "null");
+      if (u) return { username: u.username || "", email: u.email || "" };
+    } catch { /* unreadable entry: fall through to blanks */ }
+    return { username: "", email: "" };
+  });
 
   // Password change
   const [passwords, setPasswords] = useState({
@@ -19,29 +62,40 @@ const Settings = () => {
     confirmPassword: "",
   });
 
-  const [preferences, setPreferences] = useState({
+  const [preferences, setPreferences] = useState(() => ({
     publicProfile: true,
-    emailNotifications: true,
-    orderUpdates: true,
-    defaultQR: "Online",
-    darkMode: localStorage.getItem("theme") === "dark",
-  });
+    leadCapture: true,
+  }));
 
-  const [message, setMessage]       = useState("");
-  const [messageType, setMessageType] = useState("");
+  // Display only
+  const [section, setSection] = useState("account");
+  // Other pages can link straight to a section: /settings?section=notifications
+  const [params, setParams] = useSearchParams();
+  const linkedSection = SECTIONS.some((s) => s.key === params.get("section")) ? params.get("section") : null;
+  const changeSection = (value) => {
+    setSection(value);
+    if (params.has("section")) setParams({}, { replace: true });
+  };
+  const [visibility, setVisibility] = useState("loading"); // loading | ready | error
+  // Side list on wide screens, a scrolling row of tabs below that
+  const vertical = useMediaQuery("(min-width: 1024px)");
+
+  // Dark mode lives in the shared theme hook: localStorage("theme") + <html data-theme>
+  const { theme, toggle: toggleTheme } = useTheme();
+  // Set once the form is submitted with a password problem
+  const [passwordChecked, setPasswordChecked] = useState(false);
+  // "Password last changed" after a change made on this page (otherwise the server's date).
+  const [passwordChangedAt, setPasswordChangedAt] = useState(null);
+  const sessionText = useSessionText();
+  const phoneText = usePhoneText();
+
   const [loading, setLoading]       = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deleteConfirm, setDeleteConfirm] = useState({ mode: "password", value: "", error: "" });
+  const [deleting, setDeleting] = useState(false);
 
   // Load user identity + current is_public from the API
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem("user");
-      if (raw) {
-        const u = JSON.parse(raw);
-        setStoredUser({ username: u.username || "", email: u.email || "" });
-      }
-    } catch (_) {}
-
     // Fetch current profile to get is_public value
     (async () => {
       try {
@@ -52,77 +106,71 @@ const Settings = () => {
           setPreferences(p => ({
             ...p,
             publicProfile: profile.is_public !== false, // default true
+            leadCapture: profile.lead_capture_enabled !== false,
           }));
+          setVisibility("ready");
+        } else {
+          setVisibility("error");
         }
-      } catch (_) {}
+      } catch { setVisibility("error"); /* keep the default */ }
     })();
   }, []);
-
-  // Sync dark-mode preference with DOM
-  useEffect(() => {
-    const theme = preferences.darkMode ? "dark" : "light";
-    document.documentElement.setAttribute("data-theme", theme);
-    localStorage.setItem("theme", theme);
-  }, [preferences.darkMode]);
 
   const togglePreference = async (key) => {
     const newVal = !preferences[key];
     setPreferences((p) => ({ ...p, [key]: newVal }));
 
-    // Immediately persist publicProfile to the backend
-    if (key === "publicProfile") {
+    // Immediately persist publicProfile / leadCapture to the backend
+    if (key === "publicProfile" || key === "leadCapture") {
+      const body = key === "publicProfile" ? { is_public: newVal } : { lead_capture_enabled: newVal };
       try {
         const res = await fetch(`${API_URL}/profile`, {
           method: "PUT",
           headers: getHeaders(),
-          body: JSON.stringify({ is_public: newVal }),
+          body: JSON.stringify(body),
         });
         const result = await res.json();
         if (!res.ok) {
-          // Roll back on failure
           setPreferences((p) => ({ ...p, [key]: !newVal }));
-          setMessage(result.message || "Failed to update profile visibility.");
-          setMessageType("error");
+          toast.error(result.message || "Failed to update privacy setting.");
           return;
         }
         invalidate(CACHE.PROFILE);
-        setMessage(newVal ? "Profile is now public." : "Profile is now private.");
-        setMessageType("success");
+        toast.success(
+          key === "publicProfile"
+            ? (newVal ? "Profile is now public." : "Profile is now private.")
+            : (newVal ? "Contact exchange enabled on your profile." : "Contact exchange hidden on your profile."),
+        );
       } catch {
         setPreferences((p) => ({ ...p, [key]: !newVal }));
-        setMessage("Network error — could not update profile visibility.");
-        setMessageType("error");
+        toast.error("Network error. Could not update privacy setting.");
       }
     }
   };
 
   const handlePasswordChange = (e) => {
     const { name, value } = e.target;
-    setMessage("");
     setPasswords((p) => ({ ...p, [name]: value }));
   };
 
   const handleSaveSettings = async (e) => {
     e.preventDefault();
-    setMessage("");
 
     const { currentPassword, newPassword, confirmPassword } = passwords;
     const anyPasswordField = currentPassword || newPassword || confirmPassword;
 
+    setPasswordChecked(Boolean(anyPasswordField));
     if (anyPasswordField) {
       if (!currentPassword || !newPassword || !confirmPassword) {
-        setMessage("Please fill all three password fields.");
-        setMessageType("error");
+        toast.error("Please fill all three password fields.");
         return;
       }
-      if (newPassword.length < 6) {
-        setMessage("New password must be at least 6 characters.");
-        setMessageType("error");
+      if (newPassword.length < 8) {
+        toast.error("New password must be at least 8 characters.");
         return;
       }
       if (newPassword !== confirmPassword) {
-        setMessage("New password and confirm password do not match.");
-        setMessageType("error");
+        toast.error("New password and confirm password do not match.");
         return;
       }
 
@@ -136,12 +184,14 @@ const Settings = () => {
         });
         const result = await res.json();
         if (!res.ok) throw new Error(result.message || "Failed to change password.");
+        // The server ended every session of the account and sent this device a new token.
+        replaceToken(result.data?.token);
+        setPasswordChangedAt(result.data?.password_changed_at || new Date().toISOString());
         setPasswords({ currentPassword: "", newPassword: "", confirmPassword: "" });
-        setMessage("Password changed successfully.");
-        setMessageType("success");
+        setPasswordChecked(false);
+        toast.success(sessionText.t("password.changedOthersSignedOut"), sessionText.toastOptions);
       } catch (err) {
-        setMessage(err.message);
-        setMessageType("error");
+        toast.error(err.message);
       } finally {
         setLoading(false);
       }
@@ -159,273 +209,335 @@ const Settings = () => {
       const result = await res.json();
       if (!res.ok) throw new Error(result.message || "Failed to save preferences.");
       invalidate(CACHE.PROFILE);
-      setMessage("Preferences saved.");
-      setMessageType("success");
+      toast.success("Preferences saved.");
     } catch (err) {
-      setMessage(err.message);
-      setMessageType("error");
+      toast.error(err.message);
     } finally {
       setLoading(false);
     }
   };
 
-  const handleConfirmDelete = async () => {
-    setShowDeleteModal(false);
+  const openDeleteModal = (open) => {
+    setShowDeleteModal(open);
+    setDeleteConfirm((c) => ({ ...c, value: "", error: "" }));
+  };
+
+  // The server decides what proves it is you: the current password, or for an account
+  // that only signs in with Google, the username typed out.
+  const handleConfirmDelete = async (e) => {
+    e.preventDefault();
+    const value = deleteConfirm.value;
+    if (!value.trim()) {
+      setDeleteConfirm((c) => ({ ...c, error: c.mode === "username" ? "Type your username to continue." : "Enter your current password to continue." }));
+      return;
+    }
     try {
-      setLoading(true);
+      setDeleting(true);
       const res = await fetch(`${API_URL}/auth/delete-account`, {
         method: "DELETE",
         headers: getHeaders(),
+        body: JSON.stringify(deleteConfirm.mode === "username" ? { username: value.trim() } : { password: value }),
       });
       if (res.ok) {
+        // Nothing of the deleted account stays in this browser, in storage or in memory.
         localStorage.clear();
-        navigate("/", { replace: true });
+        signOut();
+        return;
+      }
+      const r = await res.json().catch(() => ({}));
+      if (r.code === "USERNAME_REQUIRED" && deleteConfirm.mode !== "username") {
+        setDeleteConfirm({ mode: "username", value: "", error: "" });
       } else {
-        const r = await res.json();
-        setMessage(r.message || "Account deletion is not available right now.");
-        setMessageType("error");
+        setDeleteConfirm((c) => ({ ...c, error: r.message || "Account deletion is not available right now." }));
       }
     } catch {
-      setMessage("Account deletion is not available right now.");
-      setMessageType("error");
+      setDeleteConfirm((c) => ({ ...c, error: "Account deletion is not available right now." }));
     } finally {
-      setLoading(false);
+      setDeleting(false);
     }
   };
 
+  const { currentPassword, newPassword, confirmPassword } = passwords;
+  const showPasswordErrors = passwordChecked && Boolean(currentPassword || newPassword || confirmPassword);
+  const currentInvalid = showPasswordErrors && !currentPassword;
+  const newInvalid = showPasswordErrors && newPassword.length < 8;
+  const confirmInvalid = showPasswordErrors && (!confirmPassword || newPassword !== confirmPassword);
+
+  const anyPassword = Boolean(currentPassword || newPassword || confirmPassword);
+  // Under the delete field: the error, or for an account without a password what to type.
+  const deleteHelp = deleteConfirm.error
+    || (deleteConfirm.mode === "username" ? (storedUser.email ? "Type your username to confirm." : phoneText.t("delete.usernameHelp")) : "");
+
   return (
-    <div className="settings-page">
-      <Sidebar />
+    <AppShell title="Settings">
+      <PageBody>
+        <PageHeader title="Settings" description="Manage your account details, security, profile visibility, and notifications." />
 
-      <main className="settings-main">
-        <div className="settings-header">
-          <h1>Settings</h1>
-          <p>Manage your account, privacy, QR preferences, notifications, and appearance.</p>
-        </div>
-
-        <form className="settings-layout" onSubmit={handleSaveSettings}>
-          {/* ── LEFT COLUMN ── */}
-          <section className="settings-left">
-
-            {/* Account — read-only */}
-            <div className="settings-card">
-              <h2>Account</h2>
-              <p className="settings-card-subtitle">Your account identity. Contact support to change your email.</p>
-
-              <div className="settings-form-grid">
-                <div className="settings-form-group">
-                  <label htmlFor="s-username">Username</label>
-                  <input
-                    id="s-username"
-                    type="text"
-                    value={storedUser.username}
-                    disabled
-                    placeholder="—"
-                    style={{ cursor: "not-allowed", opacity: 0.6 }}
-                  />
-                </div>
-
-                <div className="settings-form-group">
-                  <label htmlFor="s-email">Email Address</label>
-                  <input
-                    id="s-email"
-                    type="email"
-                    value={storedUser.email}
-                    disabled
-                    placeholder="—"
-                    style={{ cursor: "not-allowed", opacity: 0.6 }}
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Password / Security */}
-            <div className="settings-card">
-              <h2>Security</h2>
-              <p className="settings-card-subtitle">Change your password. Leave blank to keep your current one.</p>
-
-              <div className="settings-form-grid">
-                <div className="settings-form-group">
-                  <label htmlFor="current-password">Current Password</label>
-                  <input
-                    id="current-password"
-                    type="password"
-                    name="currentPassword"
-                    value={passwords.currentPassword}
-                    onChange={handlePasswordChange}
-                    placeholder="Enter current password"
-                    autoComplete="current-password"
-                  />
-                </div>
-
-                <div className="settings-form-group">
-                  <label htmlFor="new-password">New Password</label>
-                  <input
-                    id="new-password"
-                    type="password"
-                    name="newPassword"
-                    value={passwords.newPassword}
-                    onChange={handlePasswordChange}
-                    placeholder="Min. 6 characters"
-                    autoComplete="new-password"
-                  />
-                </div>
-
-                <div className="settings-form-group full-settings-field">
-                  <label htmlFor="confirm-password">Confirm New Password</label>
-                  <input
-                    id="confirm-password"
-                    type="password"
-                    name="confirmPassword"
-                    value={passwords.confirmPassword}
-                    onChange={handlePasswordChange}
-                    placeholder="Repeat new password"
-                    autoComplete="new-password"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Save Settings */}
-            <div className="settings-save-inline">
-              <button type="submit" className="save-settings-btn" disabled={loading}>
-                {loading ? "Saving…" : "Save Settings"}
-              </button>
-              {message && (
-                <p className={`settings-message ${messageType === "success" ? "success-message" : "error-message"}`}
-                   style={{ margin: 0 }}>
-                  {message}
-                </p>
-              )}
-            </div>
-
-            {/* Danger Zone */}
-            <div className="settings-card danger-card">
-              <h2>Danger Zone</h2>
-              <p>Deleting your account permanently removes your profile, QR codes, designs, and orders. This cannot be undone.</p>
-              <button
-                type="button"
-                className="delete-account-btn"
-                onClick={() => setShowDeleteModal(true)}
+        {/* One form, as before: every Save button submits it, and it changes the password when the password fields are filled, otherwise it saves profile visibility. */}
+        <form onSubmit={handleSaveSettings}>
+          <Tabs
+            value={linkedSection || section}
+            onValueChange={changeSection}
+            orientation={vertical ? "vertical" : "horizontal"}
+            className={vertical ? "items-start gap-8" : "gap-4"}
+          >
+            <div className={vertical ? "sticky top-20 w-52 shrink-0" : "-mx-4 overflow-x-auto px-4 [scrollbar-width:none]"}>
+              <TabsList
+                aria-label="Settings sections"
+                className={vertical ? "w-full items-stretch gap-1 bg-transparent p-0" : "w-max group-data-horizontal/tabs:h-10"}
               >
-                Delete Account
-              </button>
-            </div>
-          </section>
-
-          {/* ── RIGHT COLUMN ── */}
-          <aside className="settings-right">
-
-            {/* Appearance */}
-            <div className="settings-card">
-              <h2>Appearance</h2>
-              <div className="setting-row">
-                <div>
-                  <h3>Dark Mode</h3>
-                  <p>Switch between light and dark mode.</p>
-                </div>
-                <button
-                  type="button"
-                  className={preferences.darkMode ? "settings-toggle active" : "settings-toggle"}
-                  onClick={() => togglePreference("darkMode")}
-                  aria-label="Toggle dark mode"
-                  aria-pressed={preferences.darkMode}
-                >
-                  <span />
-                </button>
-              </div>
+                {SECTIONS.map(({ key, label, icon: Icon }) => (
+                  <TabsTrigger
+                    key={key}
+                    value={key}
+                    className={vertical ? "h-9 flex-none gap-2.5 px-3 has-data-[icon=inline-start]:pl-3 data-active:bg-muted group-data-[variant=default]/tabs-list:data-active:shadow-none" : "flex-none px-3 has-data-[icon=inline-start]:pl-2.5"}
+                  >
+                    <Icon data-icon="inline-start" />
+                    {label}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
             </div>
 
-            {/* Profile Preferences */}
-            <div className="settings-card">
-              <h2>Profile Preferences</h2>
+            {/* Account */}
+            <TabsContent value="account" className="flex min-w-0 flex-col gap-6">
+              <Card className={PANEL}>
+                <CardHeader>
+                  <CardTitle className="text-base">Account</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <SettingList>
+                    {/* A username is permanent. Changing the email asks for the password (and the code with two-step sign-in): components/app/security. */}
+                    <UsernameRow username={storedUser.username} />
+                    <EmailChangeRow email={storedUser.email} />
+                    <MobileNumberRow />
+                    <SettingRow title="Profile Details">
+                      <Button asChild variant="outline" className="h-9 rounded-full px-4">
+                        <Link to="/digital-profile">
+                          Edit Profile
+                          <ArrowRight data-icon="inline-end" />
+                        </Link>
+                      </Button>
+                    </SettingRow>
+                  </SettingList>
+                </CardContent>
+              </Card>
+              <ReferEarnCard />
+            </TabsContent>
 
-              <div className="setting-row">
-                <div>
-                  <h3>Public Profile</h3>
-                  <p>Allow people to view your profile after scanning QR.</p>
-                </div>
-                <button
-                  type="button"
-                  className={preferences.publicProfile ? "settings-toggle active" : "settings-toggle"}
-                  onClick={() => togglePreference("publicProfile")}
-                  aria-label="Toggle public profile"
-                  aria-pressed={preferences.publicProfile}
-                >
-                  <span />
-                </button>
-              </div>
+            {/* Security */}
+            <TabsContent value="security" className="flex min-w-0 flex-col gap-6">
+              <Card className={PANEL}>
+                <CardHeader>
+                  <CardTitle className="text-base">Password</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <FieldGroup className="max-w-md">
+                    <Field data-invalid={currentInvalid || undefined}>
+                      <FieldLabel htmlFor="current-password">Current Password</FieldLabel>
+                      <Input
+                        id="current-password"
+                        type="password"
+                        name="currentPassword"
+                        className="h-10"
+                        value={currentPassword}
+                        onChange={handlePasswordChange}
+                        placeholder="Enter current password"
+                        autoComplete="current-password"
+                        aria-invalid={currentInvalid || undefined}
+                      />
+                    </Field>
+                    <Field data-invalid={newInvalid || undefined}>
+                      <FieldLabel htmlFor="new-password">New Password</FieldLabel>
+                      <Input
+                        id="new-password"
+                        type="password"
+                        name="newPassword"
+                        className="h-10"
+                        value={newPassword}
+                        onChange={handlePasswordChange}
+                        placeholder="Min. 8 characters"
+                        autoComplete="new-password"
+                        aria-invalid={newInvalid || undefined}
+                      />
+                    </Field>
+                    <Field data-invalid={confirmInvalid || undefined}>
+                      <FieldLabel htmlFor="confirm-password">Confirm New Password</FieldLabel>
+                      <Input
+                        id="confirm-password"
+                        type="password"
+                        name="confirmPassword"
+                        className="h-10"
+                        value={confirmPassword}
+                        onChange={handlePasswordChange}
+                        placeholder="Repeat new password"
+                        autoComplete="new-password"
+                        aria-invalid={confirmInvalid || undefined}
+                      />
+                    </Field>
+                  </FieldGroup>
+                </CardContent>
+                <CardFooter className="flex-col items-start justify-between gap-3 border-t border-border/60 sm:flex-row sm:items-center">
+                  <PasswordLastChanged changedAt={passwordChangedAt} />
+                  <Button type="submit" className="h-9 shrink-0 rounded-full px-4" disabled={loading || !anyPassword}>
+                    {loading && <Spinner data-icon="inline-start" />}
+                    {loading ? "Saving…" : "Update Password"}
+                  </Button>
+                </CardFooter>
+              </Card>
+              <TwoStepCard account={storedUser.email || storedUser.username} />
+              <SignedInDevicesCard />
+            </TabsContent>
 
-              <div className="default-qr-section">
-                <label>Default QR Type</label>
-                <div className="default-qr-options">
-                  {["Online", "vCard"].map((item) => (
-                    <button
-                      key={item}
-                      type="button"
-                      className={preferences.defaultQR === item ? "active" : ""}
-                      onClick={() => setPreferences((p) => ({ ...p, defaultQR: item }))}
+            {/* Privacy */}
+            <TabsContent value="privacy" className="flex min-w-0 flex-col gap-6">
+              <Card className={PANEL}>
+                <CardHeader>
+                  <CardTitle className="text-base">Profile Visibility</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <SettingList>
+                    <SettingRow
+                      title="Public Profile"
+                      htmlFor="s-public-profile"
+                      badge={visibility === "loading" ? null : <Badge variant={preferences.publicProfile ? "secondary" : "outline"}>{preferences.publicProfile ? "Public" : "Private"}</Badge>}
+                      description="Anyone with your link or QR can view it."
                     >
-                      {item}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
+                      {visibility === "loading" ? (
+                        <Skeleton className="h-5 w-9 rounded-full" />
+                      ) : (
+                        <Switch
+                          id="s-public-profile"
+                          checked={preferences.publicProfile}
+                          onCheckedChange={() => togglePreference("publicProfile")}
+                        />
+                      )}
+                    </SettingRow>
+                    <SettingRow
+                      title="Allow Contact Exchange"
+                      htmlFor="s-lead-capture"
+                      badge={visibility === "loading" ? null : <Badge variant={preferences.leadCapture ? "secondary" : "outline"}>{preferences.leadCapture ? "Enabled" : "Off"}</Badge>}
+                      description="Let visitors send you their details."
+                    >
+                      {visibility === "loading" ? (
+                        <Skeleton className="h-5 w-9 rounded-full" />
+                      ) : (
+                        <Switch
+                          id="s-lead-capture"
+                          checked={preferences.leadCapture}
+                          onCheckedChange={() => togglePreference("leadCapture")}
+                        />
+                      )}
+                    </SettingRow>
+                  </SettingList>
+                  {visibility === "error" && (
+                    <p className="mt-4 flex items-start gap-2 text-sm text-destructive">
+                      <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                      The current setting could not be loaded, so the switch shows the default. Reload to see your saved value.
+                    </p>
+                  )}
+                </CardContent>
+              </Card>
+              <DownloadDataCard />
+            </TabsContent>
 
             {/* Notifications */}
-            <div className="settings-card">
-              <h2>Notifications</h2>
+            <TabsContent value="notifications" className="flex min-w-0 flex-col gap-6">
+              <EmailPreferencesCard />
+            </TabsContent>
 
-              <div className="setting-row">
-                <div>
-                  <h3>Email Notifications</h3>
-                  <p>Receive updates and important notices by email.</p>
-                </div>
-                <button
-                  type="button"
-                  className={preferences.emailNotifications ? "settings-toggle active" : "settings-toggle"}
-                  onClick={() => togglePreference("emailNotifications")}
-                  aria-label="Toggle email notifications"
-                  aria-pressed={preferences.emailNotifications}
-                >
-                  <span />
-                </button>
-              </div>
+            {/* Appearance */}
+            <TabsContent value="appearance" className="flex min-w-0 flex-col gap-6">
+              <Card className={PANEL}>
+                <CardHeader>
+                  <CardTitle className="text-base">Appearance</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <SettingList>
+                    <SettingRow title="Dark Mode" htmlFor="s-dark-mode">
+                      <Switch id="s-dark-mode" checked={theme === "dark"} onCheckedChange={toggleTheme} />
+                    </SettingRow>
+                    <SettingRow title="Public Profile Theme">
+                      <Button asChild variant="outline" className="h-9 rounded-full px-4">
+                        <Link to="/appearance">
+                          Open Appearance
+                          <ArrowRight data-icon="inline-end" />
+                        </Link>
+                      </Button>
+                    </SettingRow>
+                  </SettingList>
+                </CardContent>
+              </Card>
+            </TabsContent>
 
-              <div className="setting-row">
-                <div>
-                  <h3>Order Updates</h3>
-                  <p>Get notified when your printing order status changes.</p>
-                </div>
-                <button
-                  type="button"
-                  className={preferences.orderUpdates ? "settings-toggle active" : "settings-toggle"}
-                  onClick={() => togglePreference("orderUpdates")}
-                  aria-label="Toggle order updates"
-                  aria-pressed={preferences.orderUpdates}
-                >
-                  <span />
-                </button>
-              </div>
-            </div>
-
-            {/* (Save button moved to left column below Security) */}
-          </aside>
+            {/* Danger zone */}
+            <TabsContent value="danger" className="flex min-w-0 flex-col gap-6">
+              <Card className={cn(PANEL, "ring-destructive/30")}>
+                <CardHeader>
+                  <CardTitle className="text-base text-destructive">Danger Zone</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <SettingList>
+                    <SettingRow
+                      title="Delete Account"
+                      description="Permanently removes your profile, QR codes, designs and orders, and signs you out."
+                    >
+                      <Button type="button" variant="destructive" className="h-9 rounded-full px-4" onClick={() => openDeleteModal(true)}>
+                        <Trash2 data-icon="inline-start" />
+                        Delete Account
+                      </Button>
+                    </SettingRow>
+                  </SettingList>
+                </CardContent>
+              </Card>
+            </TabsContent>
+          </Tabs>
         </form>
-      </main>
+      </PageBody>
 
-      {/* Delete account confirmation modal */}
-      <ConfirmModal
-        isOpen={showDeleteModal}
-        onClose={() => setShowDeleteModal(false)}
-        onConfirm={handleConfirmDelete}
-        title="Delete Account"
-        message="This will permanently delete your profile, QR codes, card designs, and all orders. This action cannot be undone."
-        confirmText="Delete Account"
-        isDestructive={true}
-      />
-    </div>
+      <AlertDialog open={showDeleteModal} onOpenChange={(open) => { if (!deleting) openDeleteModal(open); }}>
+        <AlertDialogContent className="font-sans">
+          <form onSubmit={handleConfirmDelete} className="flex flex-col gap-4" noValidate>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Delete Account</AlertDialogTitle>
+              <AlertDialogDescription>
+                This will permanently delete your profile, QR codes, card designs and all orders. This action cannot be undone.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <Field data-invalid={deleteConfirm.error ? true : undefined}>
+              <FieldLabel htmlFor="delete-confirm">
+                {deleteConfirm.mode === "username" ? "Your Username" : "Current Password"}
+              </FieldLabel>
+              <Input
+                key={deleteConfirm.mode}
+                id="delete-confirm"
+                type={deleteConfirm.mode === "username" ? "text" : "password"}
+                autoComplete={deleteConfirm.mode === "username" ? "off" : "current-password"}
+                className="h-10"
+                autoFocus
+                value={deleteConfirm.value}
+                aria-invalid={deleteConfirm.error ? true : undefined}
+                aria-describedby={deleteHelp ? "delete-confirm-help" : undefined}
+                onChange={(e) => setDeleteConfirm((c) => ({ ...c, value: e.target.value, error: "" }))}
+              />
+              {deleteHelp && (
+                <FieldDescription id="delete-confirm-help" className={deleteConfirm.error ? "text-destructive" : undefined}>
+                  {deleteHelp}
+                </FieldDescription>
+              )}
+            </Field>
+            <AlertDialogFooter>
+              <AlertDialogCancel type="button" disabled={deleting}>Cancel</AlertDialogCancel>
+              <Button type="submit" variant="destructive" disabled={deleting || !deleteConfirm.value.trim()}>
+                {deleting && <Spinner data-icon="inline-start" />}
+                Delete Account
+              </Button>
+            </AlertDialogFooter>
+          </form>
+        </AlertDialogContent>
+      </AlertDialog>
+
+    </AppShell>
   );
 };
 

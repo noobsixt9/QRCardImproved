@@ -1,3 +1,6 @@
+import { clearSession } from "@/lib/session";
+import { homePath } from "@/config/surface-routes";
+
 const VALID_ROLES = ["USER", "ADMIN"];
 
 export function getAuthSession() {
@@ -22,12 +25,10 @@ export function isRoleAllowed(role, allowedRoles) {
 }
 
 export function clearAuthSession() {
-  localStorage.removeItem("token");
-  localStorage.removeItem("user");
-  localStorage.removeItem("userRole");
-  sessionStorage.clear();
+  clearSession();
 }
 
+/** Where an account lands after signing in (the admin dashboard only where this address serves it). */
 export function getDefaultRouteForRole(role) {
-  return role === "ADMIN" ? "/admin-dashboard" : "/dashboard";
+  return homePath(role);
 }

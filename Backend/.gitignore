@@ -2,6 +2,9 @@ node_modules/
 .env
 uploads/avatars/*
 !uploads/avatars/.gitkeep
+uploads/payment-qr/
+uploads/cv/
 coverage/
 .DS_Store
 *.log
+uploads/print-files/

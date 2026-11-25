@@ -50,9 +50,15 @@ function errorHandler(err, req, res, _next) {
 
   console.error(err)
 
-  return res.status(err.status || 500).json({
+  // An error raised on purpose carries a status below 500 and a message written for the
+  // person using the app. Anything else is a fault of ours: its message can hold file
+  // paths, query text or database details, so it stays in the server log and the reply
+  // says only that something went wrong.
+  const status = Number.isInteger(err.status) && err.status >= 400 && err.status < 600 ? err.status : 500
+  return res.status(status).json({
     success: false,
-    message: err.message || 'Internal server error',
+    message: status < 500 ? (err.message || 'Request could not be completed') : 'Something went wrong on our side. Please try again.',
+    ...(status < 500 && err.code && typeof err.code === 'string' ? { code: err.code } : {}),
   })
 }
 

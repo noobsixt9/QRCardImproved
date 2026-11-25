@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- Its own policy: this page is not index.html, so the build's policy is not added to it.
+         Only this site's own files; images may also be the saved ones (data:). -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <meta name="theme-color" content="#eaf0ec" />
+    <title>QRCard — Offline</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="stylesheet" href="/offline-card.css" />
+  </head>
+  <body>
+    <main id="app" aria-live="polite"></main>
+    <script src="/offline-card.js"></script>
+  </body>
+</html>

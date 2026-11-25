@@ -9,4 +9,6 @@ function requireUser(req, res, next) {
   next()
 }
 
+requireUser.accessRule = Object.freeze({ kind: 'account' })
+
 module.exports = requireUser

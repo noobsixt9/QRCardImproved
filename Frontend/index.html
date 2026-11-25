@@ -4,15 +4,26 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>QRCard — Digital Visiting Card</title>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.13.1/font/bootstrap-icons.min.css">
+    <title>QRCard — The last business card you’ll ever reprint</title>
+    <meta name="description" content="Build a live digital profile, get online and offline QR codes, and print visiting cards that stay current. Free to start. Made in Nepal." />
+    <meta name="theme-color" content="#eaf0ec" />
+    <link rel="canonical" href="https://qrcard.dev/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="QRCard" />
+    <meta property="og:url" content="https://qrcard.dev/" />
+    <meta property="og:title" content="QRCard — The last business card you’ll ever reprint" />
+    <meta property="og:description" content="A live profile, two QR codes, and printed cards that stay current long after they leave your hand." />
+    <meta property="og:image" content="https://qrcard.dev/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
   </head>
   <body>
     <script>
       // Apply saved theme before React renders to prevent flash
       (function () {
         var t = localStorage.getItem("theme");
-        if (t === "dark") document.documentElement.setAttribute("data-theme", "dark");
+        document.documentElement.setAttribute("data-theme", t === "dark" ? "dark" : "light");
       })();
     </script>
     <div id="root"></div>

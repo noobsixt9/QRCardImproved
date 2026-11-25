@@ -20,6 +20,9 @@ function verifyRecaptcha(expectedAction) {
       const result = await verifyRecaptchaToken(token, expectedAction)
 
       if (!result.valid) {
+        // Why, for the server log only (never the token): a low v3 score, another form's
+        // action, or Google's own error code.
+        console.warn(`reCAPTCHA refused for ${expectedAction}: ${result.reason || 'not verified'}${result.score === null || result.score === undefined ? '' : ` (score ${result.score})`}`)
         return res.status(403).json({
           success: false,
           message: 'reCAPTCHA verification failed',

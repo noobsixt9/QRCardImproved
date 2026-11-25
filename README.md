@@ -254,6 +254,11 @@ npx prisma generate
 node prisma/create-admin.js
 # Default: admin@qrcard.com / Admin@123456
 # Override with ADMIN_EMAIL / ADMIN_PASSWORD / ADMIN_USERNAME in .env
+#
+# For local development there is a second option: `node prisma/seed-dev.js` creates a test
+# user and a test admin with sample data. Their sign-in details are in the comment at the
+# top of that file, and they are DIFFERENT from the create-admin defaults above. If an
+# admin login is refused locally, check which of the two scripts created the account.
 
 # 7. Start the development server
 npm run dev
@@ -446,6 +451,91 @@ Or import the local collection file:
    ```
    /*    /index.html    200
    ```
+
+### Link Previews (WhatsApp, Viber, Messenger, Facebook)
+
+When someone shares `https://<site>/u/aarav`, the chat app fetches that address and reads the
+Open Graph tags in the HTML. It does not run JavaScript, so the single-page site alone can only
+show the generic site title. The backend can produce the right tags for a profile: its name,
+role and company, bio and photo (the site's `og.png` when there is no photo). Only values the
+public profile already shows are used, a profile that is missing, not public or deactivated
+gets the generic site tags with a `404`, and fetching a preview never counts as a scan.
+
+Set `SITE_URL` (the older name `CLIENT_BASE_URL` still works) to the public site address: it is
+used for the canonical `/u/<username>` address in the tags. Then pick the style that matches
+the hosting. When the product runs on three addresses (site / app / admin, see
+[DEPLOYMENT.md](DEPLOYMENT.md)), profiles live on the site address only, so the crawler rule
+below goes on that hostname only.
+
+**Style 1: site on a static host, API elsewhere (Netlify + Render, as above).**
+`GET /api/preview/u/:username` (also `/s/`, `/n/`, `/v/`) returns a small HTML page with the
+tags. Add a rule on the host in front of the site that sends link-preview crawlers to it and
+leaves everyone else on the site. A person who opens the preview address directly is sent
+straight to the real page. Check it with:
+
+```bash
+curl -A "WhatsApp/2.23" https://your-api.onrender.com/api/preview/u/aarav
+```
+
+_Example only, adapt it to your host and test it there._ With Nginx in front of the site:
+
+```nginx
+# Example to adapt: link-preview crawlers get the tags page, people get the site.
+map $http_user_agent $qrcard_preview {
+  default 0;
+  "~*(WhatsApp|facebookexternalhit|Facebot|Viber|Twitterbot|TelegramBot|LinkedInBot|Slackbot|Discordbot)" 1;
+}
+
+location ~ ^/(u|s|n|v)/([A-Za-z0-9_]+)/?$ {
+  if ($qrcard_preview) {
+    rewrite ^/(u|s|n|v)/([A-Za-z0-9_]+)/?$ /api/preview/$1/$2 break;
+    proxy_pass https://your-api.onrender.com;
+  }
+  try_files $uri /index.html;
+}
+
+# The blog: /blog and /blog/<slug> (published articles only; a draft gets the generic tags and a 404).
+location ~ ^/blog(/[a-z0-9-]+)?/?$ {
+  if ($qrcard_preview) {
+    rewrite ^/blog(/[a-z0-9-]+)?/?$ /api/preview/blog$1 break;
+    proxy_pass https://your-api.onrender.com;
+  }
+  try_files $uri /index.html;
+}
+```
+
+A plain `_redirects` file cannot choose by user agent. On Netlify, Vercel or Cloudflare the
+same idea is a few lines in an edge function or worker: for a request to `/u/…`, `/s/…`,
+`/n/…`, `/v/…`, `/blog` or `/blog/…` whose `User-Agent` matches the list above, fetch
+`https://<api>/api/preview/<same path>` and return that response; otherwise pass the request
+through unchanged.
+
+**Style 2: one server for both.** Build the site with `VITE_API_URL=/api`, then start the
+backend with `FRONTEND_DIST` pointing at the build:
+
+```bash
+FRONTEND_DIST=../Frontend/dist npm start   # from Backend/
+```
+
+The backend then serves the site's files, answers the four profile addresses with the built
+`index.html` carrying that profile's tags (for crawlers and people alike), does the same for
+`/blog` and `/blog/<slug>` with the blog's or the article's tags, and returns
+`index.html` for every other page address. `/api`, `/uploads` and `/health` are unaffected. No
+crawler rule is needed. With `FRONTEND_DIST` unset, none of this is active.
+
+**Blog articles.** `GET /api/preview/blog/:slug` returns the tags for one published article:
+its title, its excerpt (or the first lines of the text), its cover image (the site's `og.png`
+when it has none), `og:type` `article` and the canonical address `https://<site>/blog/<slug>`.
+`GET /api/preview/blog` is the blog's index. A draft or an unknown slug gets the generic site
+tags with a `404`. Check it with:
+
+```bash
+curl -A "WhatsApp/2.23" https://your-api.onrender.com/api/preview/blog/<a published slug>
+```
+
+Previews are cached for five minutes (`Cache-Control`), and chat apps keep their own copy for
+longer, so an edited profile can show its old preview for a while. Facebook's Sharing Debugger
+can refresh a link on request.
 
 ### Google OAuth Setup (Production)
 

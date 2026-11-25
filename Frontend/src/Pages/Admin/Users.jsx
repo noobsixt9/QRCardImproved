@@ -1,333 +1,363 @@
-import { useEffect, useMemo, useState } from "react";
-import AdminSidebar from "../../Component/Admin/AdminSidebar";
-import ConfirmModal from "../../Component/ConfirmModal";
-import { API_URL, getHeaders } from "../../config/api";
-import "../../CSS/Admin/AdminPages.css";
-import "../../CSS/Admin/AdminUsers.css";
+import { useMemo, useState } from "react";
+import { VerifiedIcon } from "@/components/app/verified-icon"
+import { useSearchParams } from "react-router-dom";
+import { CircleAlert, Download, Gauge, Package, Plus, RefreshCw, UserCheck, Users, UserSearch } from "lucide-react";
+import { toast } from "sonner";
+import { AppShell } from "@/components/app/app-shell";
+import { PageBody, PageHeader, PANEL } from "@/components/app/page";
+import { AddUserDialog } from "@/components/app/admin/add-user-dialog";
+import { idFromParam } from "@/components/app/admin/admin-links";
+import { saveBlob } from "@/components/app/admin/orders-desk";
+import {
+  PeopleConfirm, PeopleSkeleton, PeopleStat, PersonCell,
+} from "@/components/app/admin/people-parts";
+import { useLastValue } from "@/components/app/admin/people-use-last-value";
+import { UserDetailSheet } from "@/components/app/admin/user-detail-sheet";
+import { AudienceSummary, ExportUsersDialog, UserFilters, UsersPager } from "@/components/app/admin/user-filters";
+import {
+  apiFilters, CLEARED, count, EXPORT_MAX_ROWS, filtersFromParams, hasFilters, joinedDate, paramsFromFilters,
+} from "@/components/app/admin/user-filters-rules";
+import { useUserList } from "@/components/app/admin/user-filters-use-list";
+import { initialsOf as initials, PROFILE_TYPES } from "@/components/app/admin/users-admin";
+import { formatPaisa } from "@/components/app/print/payment";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { cn } from "@/lib/utils";
+import { adminUserListApi, adminUsersApi } from "@/services/saasApi";
+import { getAuthSession } from "../../utils/auth";
+import { accountContact } from "@/components/app/auth/phone-format";
+
+const displayName = (user) => user.full_name || user.username;
+
+const statusTarget = (user) => ({ id: user.id, is_active: user.is_active, username: user.username });
+
+const hasBadge = (user) => Boolean(user.verified_work || user.verified_student);
+
+/* The words under a person's name on a phone, where the table's other columns are not shown. */
+const workLine = (user) => [user.job_title, user.company].filter(Boolean).join(" · ");
+
+function StatusBadges({ user }) {
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <Badge variant={user.is_active ? "outline" : "destructive"}>{user.is_active ? "Active" : "Deactivated"}</Badge>
+      {user.role === "ADMIN" && <Badge>Admin</Badge>}
+      {!user.is_verified && <Badge variant="secondary">Email Unverified</Badge>}
+    </div>
+  );
+}
+
+function RowActions({ user, ownId, onView, onToggle, compact = false }) {
+  return (
+    <div className={cn("flex gap-2", compact ? "justify-start" : "justify-end")}>
+      <Button variant="outline" size="sm" className="rounded-full" aria-label={`View @${user.username}`} onClick={() => onView(user)}>
+        View
+      </Button>
+      <Button
+        variant={user.is_active ? "destructive" : "secondary"}
+        size="sm"
+        className="rounded-full"
+        disabled={user.id === ownId}
+        onClick={() => onToggle(statusTarget(user))}
+      >
+        {user.is_active ? "Deactivate" : "Reactivate"}
+      </Button>
+    </div>
+  );
+}
 
 const AdminUsers = () => {
-  const [query, setQuery]             = useState("");
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [users, setUsers]             = useState([]);
-  const [loading, setLoading]         = useState(true);
-  const [error, setError]             = useState("");
-  const [notice, setNotice]           = useState({ text: "", type: "success" });
-  const [refreshTrigger, setRefreshTrigger] = useState(0);
+  const [searchParams, setSearchParams] = useSearchParams();
+  // The filters, the sort and the page live in the address, so a filtered view can be bookmarked.
+  const filters = filtersFromParams(searchParams);
+  const filtered = hasFilters(filters);
+  const { users, meta, error, loading, loadedOnce, facets, facetsCurrent, facetsError, reload, applyAccount } = useUserList(filters);
 
-  // View modal
-  const [viewTarget, setViewTarget]   = useState(null);
+  // The detail panel of one user (the row it was opened from), and the signed-in admin's own id.
+  // A link from another admin page names the user in the address instead: /admin-users?user=<id>.
+  const [viewTarget, setViewTarget] = useState(null);
+  const linkedId = idFromParam(searchParams.get("user"));
+  // One object for as long as the link and the list stay the same: the panel keys on it.
+  const linkedTarget = useMemo(
+    () => (linkedId ? users.find((user) => user.id === linkedId) || { id: linkedId } : null),
+    [users, linkedId],
+  );
+  const closeDetail = () => {
+    setViewTarget(null);
+    if (searchParams.has("user")) setSearchParams(paramsFromFilters(filters), { replace: true });
+  };
+  const [ownId]                     = useState(() => getAuthSession()?.user?.id ?? null);
 
-  // Block/Unblock confirm modal
+  // Deactivate/Reactivate confirm dialog, from a row
   const [confirmTarget, setConfirmTarget] = useState(null); // { id, is_active, username }
+  const [showAddUser, setShowAddUser]     = useState(false);
 
-  // Add User modal
-  const [showAddUser, setShowAddUser] = useState(false);
-  const [newUser, setNewUser]         = useState({ username: "", email: "", password: "", role: "USER" });
-  const [addError, setAddError]       = useState("");
-  const [addLoading, setAddLoading]   = useState(false);
+  // The export: asked first, then made by the server for everything the filters match.
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exporting, setExporting]   = useState(false);
+  const [exportNote, setExportNote] = useState("");
 
-  useEffect(() => {
-    (async () => {
-      try {
-        setLoading(true); setError("");
-        const res    = await fetch(`${API_URL}/admin/users`, { headers: getHeaders() });
-        const result = await res.json();
-        if (!res.ok) throw new Error(result.message || "Failed to load users");
-        setUsers(result.data?.users || result.data || []);
-      } catch (err) {
-        setError(err.message);
-      } finally {
-        setLoading(false);
-      }
-    })();
-  }, [refreshTrigger]);
+  // Any change other than the page itself goes back to page 1.
+  const changeFilters = (patch) => {
+    const next = { ...filters, ...patch, page: patch.page ?? 1 };
+    setSearchParams(paramsFromFilters(next), { replace: patch.page === undefined });
+  };
 
-  const filteredUsers = useMemo(() => users.filter((u) => {
-    const matchSearch = (u.username || "").toLowerCase().includes(query.toLowerCase())
-      || (u.email || "").toLowerCase().includes(query.toLowerCase());
-    const matchStatus = statusFilter === "all"
-      || (statusFilter === "active" ? u.is_active : !u.is_active);
-    return matchSearch && matchStatus;
-  }), [users, query, statusFilter]);
+  const accountChanged = (account) => {
+    applyAccount(account);
+    // The tiles and the Audience count accounts, so they are asked for again.
+    reload();
+  };
 
-  // Called after confirm modal
+  // Called after the confirm dialog
   const handleConfirmToggle = async () => {
     const { id, is_active, username } = confirmTarget;
     setConfirmTarget(null);
     try {
-      const res    = await fetch(`${API_URL}/admin/users/${id}/status`, {
-        method: "PATCH", headers: getHeaders(),
-        body: JSON.stringify({ is_active: !is_active }),
-      });
-      const result = await res.json();
-      if (!res.ok) throw new Error(result.message || "Failed to update status");
-      setUsers(prev => prev.map(u => u.id === id ? { ...u, is_active: !is_active } : u));
-      setNotice({ text: `${username} has been ${is_active ? "blocked" : "unblocked"}.`, type: "success" });
+      accountChanged(await adminUsersApi.setStatus(id, !is_active));
+      toast.success(`The account of @${username} was ${is_active ? "deactivated" : "reactivated"}.`);
     } catch (err) {
-      setNotice({ text: err.message, type: "error" });
+      // For example the only active admin: the server says why.
+      toast.error(err.message);
     }
   };
 
-  const handleAddUser = async (e) => {
-    e.preventDefault();
-    setAddError("");
-    if (!newUser.username || !newUser.email || !newUser.password) {
-      setAddError("All fields are required."); return;
-    }
+  const exportCsv = async () => {
+    if (exporting) return;
+    setExporting(true);
     try {
-      setAddLoading(true);
-      const res    = await fetch(`${API_URL}/admin/users`, {
-        method: "POST", headers: getHeaders(),
-        body: JSON.stringify(newUser),
-      });
-      const result = await res.json();
-      if (!res.ok) throw new Error(result.message || "Failed to create user");
-      setShowAddUser(false);
-      setNewUser({ username: "", email: "", password: "", role: "USER" });
-      setRefreshTrigger(t => t + 1);
-      setNotice({ text: `User @${newUser.username} created successfully.`, type: "success" });
+      const file = await adminUserListApi.exportCsv(apiFilters(filters));
+      saveBlob(file.blob, file.filename);
+      if (file.truncated) {
+        setExportNote(`Exports hold the newest ${count(EXPORT_MAX_ROWS)} rows.`);
+        toast.warning(`Exported ${count(file.rows)} of ${count(file.total)} users.`);
+      } else {
+        setExportNote("");
+        toast.success(`Exported ${count(file.rows)} ${file.rows === 1 ? "user" : "users"}. The file contains personal details.`);
+      }
+      setExportOpen(false);
     } catch (err) {
-      setAddError(err.message);
+      toast.error(err.message);
     } finally {
-      setAddLoading(false);
+      setExporting(false);
     }
   };
 
-  const initials = (username) =>
-    (username || "US").split("_").map(w => w[0]).join("").slice(0, 2).toUpperCase();
+  // Keep dialog content in place while it animates closed
+  const confirmed = useLastValue(confirmTarget);
+  const totals = facets?.totals;
+  const matching = meta?.total ?? 0;
 
   return (
-    <div className="admin-page">
-      <AdminSidebar />
+    <AppShell admin title="Users & Profiles">
+      <PageBody>
+        <PageHeader
+          eyebrow="People"
+          title="Users & Profiles"
+          description="Search, filter, verify, and manage user accounts and public profiles."
+        >
+          <Button variant="outline" className="h-10 rounded-full px-4" disabled={!loadedOnce || matching === 0} onClick={() => setExportOpen(true)}>
+            <Download data-icon="inline-start" />
+            Export
+          </Button>
+          <Button variant="secondary" className="h-10 rounded-full px-4" onClick={reload}>
+            <RefreshCw data-icon="inline-start" />
+            Refresh
+          </Button>
+          <Button className="h-10 rounded-full px-4" onClick={() => setShowAddUser(true)}>
+            <Plus data-icon="inline-start" />
+            Add User
+          </Button>
+        </PageHeader>
 
-      <main className="admin-page-main">
-        <header className="admin-page-header">
-          <div>
-            <h1>Users Management</h1>
-            <p>Manage registered users and their account activity.</p>
-          </div>
-          <div className="admin-page-header-actions">
-            <button type="button" className="admin-btn" onClick={() => setRefreshTrigger(t => t + 1)}>
-              Refresh
-            </button>
-            <button type="button" className="admin-btn primary" onClick={() => setShowAddUser(true)}>
-              + Add User
-            </button>
-          </div>
-        </header>
-
-        {notice.text && (
-          <div className={`au-notice ${notice.type}`} style={{ marginBottom: 20 }}>
-            {notice.text}
-            <button onClick={() => setNotice({ text: "", type: "" })}
-              style={{ marginLeft: "auto", background: "none", border: "none", cursor: "pointer", color: "inherit", fontSize: 16 }}>×</button>
-          </div>
+        {error && (
+          <Alert variant="destructive">
+            <CircleAlert aria-hidden="true" />
+            <AlertTitle>Users Did Not Load</AlertTitle>
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
         )}
-        {error && <div className="au-notice error" style={{ marginBottom: 20 }}>{error}</div>}
 
-        {loading ? (
-          <div className="admin-loading"><div className="spinner" /><p>Loading users…</p></div>
+        {!loadedOnce && !error ? (
+          <PeopleSkeleton label="Loading users" />
         ) : (
           <>
-            {/* Stats */}
-            <section className="admin-mini-stats">
-              <div className="admin-mini-card"><p>Total Users</p><h2>{users.length}</h2><span className="text-blue">Registered</span></div>
-              <div className="admin-mini-card"><p>Active Users</p><h2>{users.filter(u => u.is_active).length}</h2><span className="text-green">Currently active</span></div>
-              <div className="admin-mini-card"><p>Blocked Users</p><h2>{users.filter(u => !u.is_active).length}</h2><span className="text-red">Restricted</span></div>
-              <div className="admin-mini-card"><p>Total Orders</p><h2>{users.reduce((s, u) => s + (u.order_count || 0), 0)}</h2><span className="text-purple">From users</span></div>
-            </section>
-
-            {/* Table */}
-            <section className="admin-panel">
-              <div className="admin-panel-title">
-                <div><h2>Registered Users</h2><p>Search, view, block, or unblock user accounts.</p></div>
+            {totals && (
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <PeopleStat icon={Users}     label="Total Users"        value={count(totals.users)}                 note={`${count(totals.badged)} verified`} />
+                <PeopleStat icon={UserCheck} label="Active Accounts"    value={count(totals.active)}                note={`${count(totals.deactivated)} deactivated`} />
+                <PeopleStat icon={Gauge}     label="Average Completion" value={`${totals.average_completion}%`} />
+                <PeopleStat icon={Package}   label="Total Orders"       value={count(totals.orders)} />
               </div>
+            )}
 
-              <div className="admin-toolbar">
-                <div className="admin-search-box">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                  <input type="text" placeholder="Search by username or email" value={query} onChange={e => setQuery(e.target.value)} />
-                </div>
-                <select className="admin-filter" value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
-                  <option value="all">All Status</option>
-                  <option value="active">Active</option>
-                  <option value="blocked">Blocked</option>
-                </select>
-              </div>
+            <Card className={PANEL}>
+              <CardHeader>
+                <CardTitle className="text-xl tracking-tight">
+                  Accounts and Profiles ({count(matching)}{filtered && totals ? ` of ${count(totals.users)}` : ""})
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-4">
+                <UserFilters filters={filters} onChange={changeFilters} facets={facets} />
 
-              <div className="admin-table-wrap">
-                <table className="admin-data-table">
-                  <thead>
-                    <tr>
-                      <th>User</th><th>Email</th><th>Role</th><th>Status</th>
-                      <th>Profile</th><th>Orders</th><th>Joined</th><th>Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredUsers.length === 0 ? (
-                      <tr><td colSpan="8" style={{ textAlign: "center", padding: "28px", color: "var(--text-tertiary)" }}>No users found.</td></tr>
-                    ) : (
-                      filteredUsers.map(user => (
-                        <tr key={user.id}>
-                          <td>
-                            <div className="admin-user-cell">
-                              <div className="admin-user-avatar">{initials(user.username)}</div>
-                              <div className="admin-user-cell-info">
-                                <strong>{user.username}</strong>
-                                <span>{user.role}</span>
-                              </div>
-                            </div>
-                          </td>
-                          <td style={{ color: "var(--text-secondary)" }}>{user.email}</td>
-                          <td>
-                            <span className={`admin-pill ${user.role === "ADMIN" ? "vendor" : "processing"}`}>
-                              {user.role}
-                            </span>
-                          </td>
-                          <td>
-                            <span className={`admin-pill ${user.is_active ? "active" : "blocked"}`}>
-                              {user.is_active ? "Active" : "Blocked"}
-                            </span>
-                          </td>
-                          <td>
-                            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                              <div style={{ width: 60, height: 5, background: "var(--bg-elevated)", borderRadius: 3, overflow: "hidden" }}>
-                                <div style={{ width: `${user.profile_completion || 0}%`, height: "100%", background: "var(--gradient-accent)", borderRadius: 3 }} />
-                              </div>
-                              <span style={{ fontSize: 12, color: "var(--text-secondary)" }}>{user.profile_completion || 0}%</span>
-                            </div>
-                          </td>
-                          <td>{user.order_count || 0}</td>
-                          <td style={{ color: "var(--text-secondary)", fontSize: 12 }}>
-                            {new Date(user.created_at).toLocaleDateString()}
-                          </td>
-                          <td>
-                            <div className="admin-row-actions">
-                              <button type="button" className="admin-icon-action"
-                                onClick={() => setViewTarget(user)}>View</button>
-                              <button type="button"
-                                className={`admin-icon-action ${user.is_active ? "danger" : ""}`}
-                                onClick={() => setConfirmTarget({ id: user.id, is_active: user.is_active, username: user.username })}>
-                                {user.is_active ? "Block" : "Unblock"}
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      ))
+                <AudienceSummary facets={facets} error={facetsError} stale={!facetsCurrent} filtered={filtered} />
+
+                {(exportNote || matching > EXPORT_MAX_ROWS) && (
+                  <Alert>
+                    <CircleAlert aria-hidden="true" />
+                    <AlertTitle>Export Limit</AlertTitle>
+                    <AlertDescription>
+                      {exportNote || `Exports hold the newest ${count(EXPORT_MAX_ROWS)} rows.`}
+                    </AlertDescription>
+                  </Alert>
+                )}
+
+                {users.length === 0 ? (
+                  <Empty className="border">
+                    <EmptyHeader>
+                      <EmptyMedia variant="icon"><UserSearch aria-hidden="true" /></EmptyMedia>
+                      <EmptyTitle>{loading ? "Loading Users" : "No Users Found"}</EmptyTitle>
+                      {!loading && matching > 0 && <EmptyDescription>Page {filters.page} does not exist.</EmptyDescription>}
+                    </EmptyHeader>
+                    {!loading && (matching > 0 || filtered) && (
+                      <Button variant="outline" size="sm" onClick={() => changeFilters(matching > 0 ? { page: 1 } : CLEARED)}>
+                        {matching > 0 ? "Go to the First Page" : "Clear All Filters"}
+                      </Button>
                     )}
-                  </tbody>
-                </table>
-              </div>
-            </section>
+                  </Empty>
+                ) : (
+                  <div className={cn("flex flex-col gap-4 transition-opacity", loading && "opacity-60")} aria-busy={loading || undefined}>
+                    {/* Phones: one card per user */}
+                    <ul className="flex flex-col gap-3 md:hidden">
+                      {users.map(user => (
+                        <li key={user.id} className="flex flex-col gap-3 rounded-2xl border p-3">
+                          <PersonCell
+                            initials={initials(user.username)}
+                            name={displayName(user)}
+                            note={`@${user.username} · ${accountContact(user) || "No email"}`}
+                            after={hasBadge(user) ? <VerifiedIcon className="size-4 shrink-0 text-signal" role="img" aria-hidden={undefined} aria-label="Verified badge" /> : null}
+                          />
+                          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
+                            <dt className="text-muted-foreground">Profession</dt>
+                            <dd className="truncate">{user.job_title || "—"}</dd>
+                            <dt className="text-muted-foreground">Company</dt>
+                            <dd className="truncate">{user.company || "—"}</dd>
+                            <dt className="text-muted-foreground">Plan</dt>
+                            <dd className="truncate">{user.plan_name}</dd>
+                            <dt className="text-muted-foreground">Joined</dt>
+                            <dd>{joinedDate(user.created_at)}</dd>
+                          </dl>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <StatusBadges user={user} />
+                            <Badge variant="outline">{PROFILE_TYPES[user.profile_type] || "Personal"}</Badge>
+                          </div>
+                          <RowActions user={user} ownId={ownId} onView={setViewTarget} onToggle={setConfirmTarget} compact />
+                        </li>
+                      ))}
+                    </ul>
+
+                    {/* Wider screens: the table */}
+                    <div className="hidden md:block">
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>User</TableHead>
+                            <TableHead className="hidden lg:table-cell">Profession</TableHead>
+                            <TableHead className="hidden lg:table-cell">Company</TableHead>
+                            <TableHead className="hidden xl:table-cell">Plan</TableHead>
+                            <TableHead className="hidden xl:table-cell">Type</TableHead>
+                            <TableHead>Status</TableHead>
+                            <TableHead className="hidden 2xl:table-cell">Activity</TableHead>
+                            <TableHead className="hidden xl:table-cell">Joined</TableHead>
+                            <TableHead className="text-right">Action</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {users.map(user => (
+                            <TableRow key={user.id}>
+                              <TableCell className="max-w-56 xl:max-w-64">
+                                <PersonCell
+                                  initials={initials(user.username)}
+                                  name={displayName(user)}
+                                  note={`@${user.username} · ${accountContact(user) || "No email"}`}
+                                  after={hasBadge(user) ? <VerifiedIcon className="size-4 shrink-0 text-signal" role="img" aria-hidden={undefined} aria-label="Verified badge" /> : null}
+                                />
+                                {/* Until the Profession and Company columns appear */}
+                                {workLine(user) && <p className="mt-1 truncate pl-11 text-xs text-muted-foreground lg:hidden">{workLine(user)}</p>}
+                              </TableCell>
+                              <TableCell className="hidden max-w-40 truncate lg:table-cell">{user.job_title || <span className="text-muted-foreground">—</span>}</TableCell>
+                              <TableCell className="hidden max-w-40 truncate lg:table-cell">{user.company || <span className="text-muted-foreground">—</span>}</TableCell>
+                              <TableCell className="hidden xl:table-cell">
+                                <Badge variant={user.plan_is_own ? "secondary" : "outline"}>{user.plan_name}</Badge>
+                              </TableCell>
+                              <TableCell className="hidden xl:table-cell">
+                                <Badge variant="outline">{PROFILE_TYPES[user.profile_type] || "Personal"}</Badge>
+                              </TableCell>
+                              <TableCell><StatusBadges user={user} /></TableCell>
+                              <TableCell className="hidden 2xl:table-cell">
+                                <div className="flex flex-col text-xs tabular-nums">
+                                  <span className="font-medium text-foreground">{count(user.scan_count)} visits · {count(user.order_count)} {user.order_count === 1 ? "order" : "orders"}</span>
+                                  <span className="text-muted-foreground">
+                                    {user.profile_completion || 0}% complete · {user.credit_balance > 0 ? `${formatPaisa(user.credit_balance)} credit` : "no credit"}
+                                  </span>
+                                </div>
+                              </TableCell>
+                              <TableCell className="hidden text-xs whitespace-nowrap text-muted-foreground xl:table-cell">{joinedDate(user.created_at)}</TableCell>
+                              <TableCell>
+                                <RowActions user={user} ownId={ownId} onView={setViewTarget} onToggle={setConfirmTarget} />
+                              </TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </div>
+                  </div>
+                )}
+
+                <UsersPager meta={meta} loading={loading} onPage={(page) => changeFilters({ page })} />
+              </CardContent>
+            </Card>
           </>
         )}
-      </main>
+      </PageBody>
 
-      {/* ── View User Modal ── */}
-      {viewTarget && (
-        <div className="au-modal-overlay" onClick={() => setViewTarget(null)}>
-          <div className="au-modal" onClick={e => e.stopPropagation()}>
-            <div className="au-modal-header">
-              <div className="au-modal-avatar">{initials(viewTarget.username)}</div>
-              <div>
-                <h2>{viewTarget.username}</h2>
-                <p>{viewTarget.email}</p>
-              </div>
-              <button className="au-modal-close" onClick={() => setViewTarget(null)}>×</button>
-            </div>
-            <div className="au-modal-body">
-              <div className="au-detail-grid">
-                <div className="au-detail-item"><span>Role</span><strong>{viewTarget.role}</strong></div>
-                <div className="au-detail-item"><span>Status</span>
-                  <strong className={viewTarget.is_active ? "text-green" : "text-red"}>
-                    {viewTarget.is_active ? "Active" : "Blocked"}
-                  </strong>
-                </div>
-                <div className="au-detail-item"><span>Profile Score</span><strong>{viewTarget.profile_completion || 0}%</strong></div>
-                <div className="au-detail-item"><span>Orders</span><strong>{viewTarget.order_count || 0}</strong></div>
-                <div className="au-detail-item"><span>Full Name</span><strong>{viewTarget.full_name || "—"}</strong></div>
-                <div className="au-detail-item"><span>Job Title</span><strong>{viewTarget.job_title || "—"}</strong></div>
-                <div className="au-detail-item au-detail-full"><span>User ID</span>
-                  <strong style={{ fontFamily: "'Space Grotesk', monospace", fontSize: 12 }}>{viewTarget.id}</strong>
-                </div>
-                <div className="au-detail-item"><span>Joined</span>
-                  <strong>{new Date(viewTarget.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}</strong>
-                </div>
-              </div>
-            </div>
-            <div className="au-modal-footer">
-              <button className="admin-btn" onClick={() => setViewTarget(null)}>Close</button>
-              <button
-                className={`admin-btn ${viewTarget.is_active ? "danger" : "primary"}`}
-                onClick={() => { setViewTarget(null); setConfirmTarget({ id: viewTarget.id, is_active: viewTarget.is_active, username: viewTarget.username }); }}>
-                {viewTarget.is_active ? "Block User" : "Unblock User"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <UserDetailSheet
+        target={viewTarget || linkedTarget}
+        ownId={ownId}
+        onClose={closeDetail}
+        onAccountChanged={accountChanged}
+      />
 
-      {/* ── Add User Modal ── */}
-      {showAddUser && (
-        <div className="au-modal-overlay" onClick={() => setShowAddUser(false)}>
-          <div className="au-modal" onClick={e => e.stopPropagation()}>
-            <div className="au-modal-header" style={{ borderBottom: "1px solid var(--border-subtle)", paddingBottom: 16 }}>
-              <div>
-                <h2>Add New User</h2>
-                <p>Create a new user or admin account</p>
-              </div>
-              <button className="au-modal-close" onClick={() => setShowAddUser(false)}>×</button>
-            </div>
-            <form className="au-modal-body" onSubmit={handleAddUser}>
-              <div className="admin-form-grid">
-                <div className="admin-input-group">
-                  <label>Username</label>
-                  <input type="text" placeholder="e.g. john_doe" value={newUser.username}
-                    onChange={e => setNewUser(p => ({ ...p, username: e.target.value }))} required />
-                </div>
-                <div className="admin-input-group">
-                  <label>Email</label>
-                  <input type="email" placeholder="user@example.com" value={newUser.email}
-                    onChange={e => setNewUser(p => ({ ...p, email: e.target.value }))} required />
-                </div>
-                <div className="admin-input-group">
-                  <label>Password</label>
-                  <input type="password" placeholder="Min. 6 characters" value={newUser.password}
-                    onChange={e => setNewUser(p => ({ ...p, password: e.target.value }))} required />
-                </div>
-                <div className="admin-input-group">
-                  <label>Role</label>
-                  <select value={newUser.role} onChange={e => setNewUser(p => ({ ...p, role: e.target.value }))}>
-                    <option value="USER">User</option>
-                    <option value="ADMIN">Admin</option>
-                  </select>
-                </div>
-              </div>
-              {addError && <div className="au-notice error" style={{ marginTop: 14 }}>{addError}</div>}
-              <div className="au-modal-footer" style={{ marginTop: 24 }}>
-                <button type="button" className="admin-btn" onClick={() => setShowAddUser(false)}>Cancel</button>
-                <button type="submit" className="admin-btn primary" disabled={addLoading}>
-                  {addLoading ? "Creating…" : "Create User"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <AddUserDialog
+        open={showAddUser}
+        onOpenChange={setShowAddUser}
+        onCreated={() => { setShowAddUser(false); reload(); }}
+      />
 
-      {/* ── Block / Unblock Confirm ── */}
-      <ConfirmModal
-        isOpen={!!confirmTarget}
+      <ExportUsersDialog
+        open={exportOpen}
+        total={matching}
+        exporting={exporting}
+        onConfirm={exportCsv}
+        onClose={() => setExportOpen(false)}
+      />
+
+      {/* ── Deactivate / Reactivate Confirm ── */}
+      <PeopleConfirm
+        open={!!confirmTarget}
         onClose={() => setConfirmTarget(null)}
         onConfirm={handleConfirmToggle}
-        title={confirmTarget?.is_active ? "Block User" : "Unblock User"}
-        message={confirmTarget?.is_active
-          ? `Block @${confirmTarget?.username}? They won't be able to log in until unblocked.`
-          : `Unblock @${confirmTarget?.username}? They will regain full access.`}
-        confirmText={confirmTarget?.is_active ? "Block User" : "Unblock User"}
-        isDestructive={!!confirmTarget?.is_active}
+        title={confirmed?.is_active ? "Deactivate Account" : "Reactivate Account"}
+        description={confirmed?.is_active
+          ? `@${confirmed?.username} is signed out and their profile stops opening. Nothing is deleted.`
+          : `@${confirmed?.username} can sign in again.`}
+        confirmText={confirmed?.is_active ? "Deactivate Account" : "Reactivate Account"}
+        destructive={!!confirmed?.is_active}
       />
-    </div>
+    </AppShell>
   );
 };
 

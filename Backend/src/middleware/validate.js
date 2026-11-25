@@ -6,6 +6,8 @@ function validate(schema, source = 'body') {
       const errors = result.error.errors.map((e) => ({
         field: e.path.join('.') || source,
         message: e.message,
+        // Which rule refused it, where the field has reason codes (utils/identityFields.js).
+        ...(e.params?.reason ? { reason: e.params.reason } : {}),
       }))
 
       return res.status(400).json({

@@ -1,0 +1,128 @@
+/*
+ * English text for verifications: the icon and panel on the public profile and the
+ * "Verifications" section in My Profile → Details. verify.ne.js carries the same keys.
+ *
+ * A verification says only what was checked: that the owner can receive email at an
+ * organisation's domain, or (the "admin" strings) that QRCard looked at a document the owner
+ * provided for that organisation. No wording here may say or suggest that the person, their
+ * role, the company or the college was verified, and the disclaimers must stay as plain as they are.
+ */
+export default {
+  /* public icon and panel */
+  "mark.label": "Verifications",
+  "panel.title": "Verifications",
+  "panel.description": "What {name} has confirmed with an email address.",
+  "panel.descriptionAny": "What has been checked for {name}, and how.",
+  "panel.workplace": "Workplace",
+  "panel.education": "Education",
+  "panel.workMethod": "Verified with a work email at {domain}",
+  "panel.studentMethod": "Verified with a college email at {domain}",
+  "panel.adminMethod.PAN": "QRCard checked a document for this organisation (PAN certificate)",
+  "panel.adminMethod.REGISTRATION": "QRCard checked a document for this organisation (company registration certificate)",
+  "panel.adminMethod.STUDENT_ID": "QRCard checked a document for this organisation (student ID)",
+  "panel.adminMethod.OTHER": "QRCard checked a document for this organisation",
+  "panel.disclaimerTitle": "What this means",
+  "panel.disclaimer": "This means {name} confirmed they can receive email at this organisation. It does not guarantee their identity, their role, or that anything else on this profile is true. QRCard has not checked anything else.",
+  "panel.disclaimerMany": "This means {name} confirmed they can receive email at each organisation listed above. It does not guarantee their identity, their role, or that anything else on this profile is true. QRCard has not checked anything else.",
+  "panel.disclaimerAdmin": "This means QRCard looked at a document {name} provided for this organisation. It does not guarantee their identity, their role, or that anything else on this profile is true. QRCard has not checked anything else.",
+  "panel.disclaimerAdminMany": "This means QRCard looked at a document {name} provided for each organisation listed above. It does not guarantee their identity, their role, or that anything else on this profile is true. QRCard has not checked anything else.",
+
+  "month.0": "January",
+  "month.1": "February",
+  "month.2": "March",
+  "month.3": "April",
+  "month.4": "May",
+  "month.5": "June",
+  "month.6": "July",
+  "month.7": "August",
+  "month.8": "September",
+  "month.9": "October",
+  "month.10": "November",
+  "month.11": "December",
+  "date.monthYear": "{month} {year}",
+
+  /* editor section */
+  "section.title": "Verifications",
+  "section.description": "Verify your workplace or college by email.",
+  "section.meansTitle": "What the icon means",
+  "section.means": "It means only that you confirmed you can receive email at that organisation. It does not guarantee your identity or your role, and QRCard does not check anything else. Visitors are told exactly this when they tap the icon.",
+  "section.meansAdmin": "If QRCard verified you from a document instead, it means only that QRCard looked at a document you provided for that organisation. Visitors see the kind of document and the month, never its number or contents.",
+  "section.privacy": "Visitors see the organisation, the part of your address after the @, and the month you verified. Your full email address is never shown and is not kept after you enter the code.",
+  "section.loading": "Loading your verifications",
+  "section.loadFailed": "Your verifications could not be loaded.",
+
+  "kind.work": "Workplace",
+  "kind.student": "Education",
+  "kind.studentHelp": "Needs a college address such as .edu.np or .ac.uk.",
+
+  "status.none": "Not Verified",
+  "status.pending": "Code Sent",
+  "status.active": "Verified",
+  "status.stale": "Needs Re-Verification",
+
+  "subject.work": "Company on your card: {subject}",
+  "subject.student": "Institution on your card: {subject}",
+  "subject.team": "Use your email address at {team}.",
+  "subject.missingWorkTitle": "Add Your Company First",
+  "subject.missingWork": "Add and publish a company first.",
+  "subject.missingStudentTitle": "Add Your Institution First",
+  "subject.missingStudent": "Add and publish your institution first.",
+  "subject.unpublished": "Publish your changes before verifying.",
+
+  "active.body": "Verified since {date} with an email at {domain}.",
+  "active.bodyAdmin": "Verified by QRCard from a document since {date}.",
+  "stale.body": "Your card now says \"{subject}\". Verify again to show it.",
+  "stale.bodyEmpty": "\"{previous}\" is no longer on your card, so this is hidden.",
+  "stale.bodyAdmin": "Your card now says \"{subject}\". Verify again to show it.",
+  "stale.bodyAdminEmpty": "\"{previous}\" is no longer on your card, so this is hidden.",
+  "revoked.title": "Removed by QRCard",
+  "revoked.body": "Removed in {date}. You can verify again.",
+
+  "form.workEmail": "Work Email",
+  "form.studentEmail": "College Email",
+  "form.emailWorkPlaceholder": "you@yourcompany.com.np",
+  "form.emailStudentPlaceholder": "you@yourcollege.edu.np",
+  "form.emailHelp": "Not Gmail, Yahoo or Outlook.",
+  "form.send": "Send Code",
+  "form.sending": "Sending",
+  "form.code": "6-Digit Code",
+  "form.codeSentTo": "We sent a code to {email}. It works for {minutes} minutes.",
+  "form.attemptsLeft": "{count} tries left for this code.",
+  "form.verify": "Verify",
+  "form.verifying": "Verifying",
+  "form.resend": "Resend Code",
+  "form.resendIn": "Resend in {seconds}s",
+  "form.changeEmail": "Use Another Address",
+  "form.backToCode": "Enter the Code",
+
+  "action.verifyWork": "Verify Workplace",
+  "action.verifyStudent": "Verify Education",
+  "action.change": "Verify Another Address",
+  "action.remove": "Remove",
+  "action.removing": "Removing",
+  "action.retry": "Try Again",
+  "action.cancel": "Cancel",
+
+  "toast.sent": "Code sent to {email}",
+  "toast.verified": "Verified. The icon now shows next to your name.",
+  "toast.verifiedHidden": "Verified. It will show once it matches your published card.",
+  "toast.removed": "Verification removed",
+
+  /* refusals, by the server's code */
+  "error.INVALID_EMAIL": "Enter a valid email address.",
+  "error.FREE_MAILBOX": "Use an address your workplace or college gave you. Public mailboxes such as Gmail, Yahoo or Outlook cannot be used.",
+  "error.DISPOSABLE": "Temporary email addresses cannot be used.",
+  "error.NOT_ACADEMIC": "For education, use a college address ending in .edu.np, .edu, or .ac or .edu followed by a country code.",
+  "error.NOT_STUDENT_PROFILE": "Education verification is for student profiles. Change your profile type to Student and publish first.",
+  "error.SUBJECT_MISSING": "Add this to your profile and publish it first. Verification applies to it.",
+  "error.COOLDOWN": "A code was just sent. Wait a moment before asking for another.",
+  "error.EMAIL_UNAVAILABLE": "Email cannot be sent from this site right now. Try again later.",
+  "error.SEND_FAILED": "The email could not be sent. Check the address and try again.",
+  "error.NO_PENDING": "There is no code waiting. Send a new one.",
+  "error.EXPIRED": "That code has expired. Send a new one.",
+  "error.WRONG_CODE": "That code is not right. Check the email and try again.",
+  "error.TOO_MANY_ATTEMPTS": "Too many wrong codes. Send a new one.",
+  "error.RATE_LIMITED": "Too many tries. Wait a while and try again.",
+  "error.NOT_VERIFIED": "There is no verification to remove.",
+  "error.codeLength": "Enter all 6 digits of the code.",
+}

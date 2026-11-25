@@ -28,7 +28,10 @@ function generateCardSvg(profile, qrDataUrl, designConfig = {}) {
   const W = 336   // 3.5" × 96dpi
   const H = 192   // 2"   × 96dpi
 
-  const themeColor  = designConfig.theme_color  || '#6366f1'
+  // The colour comes from the order's design settings, which the customer's browser sends.
+  // It goes into attributes below, so anything that is not a plain hex colour is replaced:
+  // this file is emailed to the print vendor and an SVG can carry script.
+  const themeColor  = /^#[0-9a-fA-F]{3,8}$/.test(String(designConfig.theme_color || '')) ? designConfig.theme_color : '#6366f1'
   const cornerStyle = designConfig.corner_style || 'rounded'
   const fontStyle   = designConfig.font_style   || 'modern'
   const layout      = designConfig.layout       || 'standard'
@@ -51,7 +54,7 @@ function generateCardSvg(profile, qrDataUrl, designConfig = {}) {
 
   // QR image block — only if we have a data URL
   const qrImg = qrDataUrl
-    ? `<image x="246" y="52" width="76" height="76" href="${qrDataUrl}" preserveAspectRatio="xMidYMid meet"/>`
+    ? `<image x="246" y="52" width="76" height="76" href="${escapeXml(qrDataUrl)}" preserveAspectRatio="xMidYMid meet"/>`
     : `<!-- no QR -->`
 
   // Contact rows (layout === standard only)

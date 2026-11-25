@@ -13,11 +13,12 @@ async function main() {
   }
 
   const admin = await prisma.user.upsert({
-    where: { email: 'admin@qrcard.com' },
-    update: { firebase_uid: firebaseUid, role: 'ADMIN' },
+    where: { username: 'admin' },
+    update: { firebase_uid: firebaseUid, email: 'admin@qrcard.com', email_key: 'admin@qrcard.com', role: 'ADMIN' },
     create: {
       firebase_uid: firebaseUid,
       email: 'admin@qrcard.com',
+      email_key: 'admin@qrcard.com', // utils/identity.js emailIdentityKey
       username: 'admin',
       role: 'ADMIN',
       profile: {

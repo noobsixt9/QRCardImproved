@@ -1,206 +1,222 @@
+import { useNewMessageCount } from "@/components/app/admin/message-counts";
+import { adminPath } from "@/config/surface-routes"
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import AdminSidebar from "../../Component/Admin/AdminSidebar";
+import { Link } from "react-router-dom";
+import { Banknote, ChartNoAxesCombined, CircleAlert, Eye, Package, RefreshCw, UserPlus } from "lucide-react";
+import { AppShell } from "@/components/app/app-shell";
+import {
+  AttentionStrip, MoneySummary, OrderPipeline, PlatformSnapshot, RecentOrders, TrendChart,
+} from "@/components/app/admin/dashboard-parts";
+import { Kpi, PageBody, PageHeader, PANEL } from "@/components/app/page";
+import { formatPaisa } from "@/components/app/print/payment";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { adminAnalyticsApi } from "@/services/saasApi";
 import { API_URL, getHeaders } from "../../config/api";
-import "../../CSS/Admin/AdminDashboard.css";
 
-const STAT_ICONS = {
-  users:   <><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></>,
-  active:  <><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></>,
-  orders:  <><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></>,
-  pending: <><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></>,
-};
+const RANGE = 30;
+const number = (value) => (value || 0).toLocaleString("en-US");
+// Whole rupees for an axis or a tooltip; the series arrives in paisa.
+const rupees = (paisa) => formatPaisa(Math.round(paisa || 0));
 
-const ACTION_ITEMS = [
-  { label: "Manage Users",     to: "/admin-users",            icon: <><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></> },
-  { label: "Manage Orders",    to: "/admin-orders",           icon: <><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/></> },
-  { label: "Design Requests",  to: "/admin-design-requests",  icon: <><circle cx="13.5" cy="6.5" r="2.5"/><path d="M3 19l5.5-5.5"/></> },
-  { label: "Manage Vendors",   to: "/admin-vendors",          icon: <><rect x="1" y="3" width="15" height="13" rx="2"/><circle cx="7" cy="18" r="1"/><circle cx="18" cy="18" r="1"/></> },
+/* The four trends the chart can show: which field of the daily series, and how to print it. */
+const METRICS = [
+  { id: "scans", label: "Visits", format: number },
+  { id: "signups", label: "Sign-Ups", format: number },
+  { id: "orders", label: "Orders", format: number },
+  { id: "revenue", label: "Revenue", format: rupees },
 ];
 
+const today = () =>
+  new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Kathmandu" }).format(new Date());
+
 const AdminDashboard = () => {
-  const navigate = useNavigate();
-  const [stats, setStats]     = useState(null);
+  const [stats, setStats] = useState(null);
+  const [trends, setTrends] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError]     = useState("");
+  const [error, setError] = useState("");
+  const [round, setRound] = useState(0);
+  const [metric, setMetric] = useState("scans");
+  // Messages from the site's Contact page still marked New (the sidebar shows the same number).
+  const newMessages = useNewMessageCount(true);
 
   useEffect(() => {
+    let cancelled = false;
     (async () => {
-      try {
-        const res    = await fetch(`${API_URL}/admin/dashboard`, { headers: getHeaders() });
-        const result = await res.json();
-        if (!res.ok) throw new Error(result.message || "Failed to load dashboard");
-        setStats(result.data);
-      } catch (err) {
-        setError(err.message);
-      } finally {
-        setLoading(false);
-      }
+      setLoading(true);
+      setError("");
+      // The trends are a second request: the page still shows its counts if that one fails.
+      const [main, analytics] = await Promise.allSettled([
+        fetch(`${API_URL}/admin/dashboard`, { headers: getHeaders() }).then(async (res) => {
+          const result = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(result.message || "The dashboard could not be loaded.");
+          return result.data;
+        }),
+        adminAnalyticsApi.get(RANGE),
+      ]);
+      if (cancelled) return;
+      if (main.status === "fulfilled") setStats(main.value);
+      else setError(main.reason?.message || "The dashboard could not be loaded.");
+      setTrends(analytics.status === "fulfilled" ? analytics.value : null);
+      setLoading(false);
     })();
-  }, []);
+    return () => { cancelled = true; };
+  }, [round]);
 
-  const totalOrders  = stats?.orders
-    ? (stats.orders.pending || 0) + (stats.orders.confirmed || 0) +
-      (stats.orders.completed || 0) + (stats.orders.cancelled || 0)
-    : 0;
+  const totals = trends?.totals;
+  const series = trends?.series || [];
+  const spark = (key) => (series.length > 1 ? series.map((day) => day[key] || 0) : undefined);
+  const active = METRICS.find((m) => m.id === metric) || METRICS[0];
+  const chartData = series.map((day) => ({ date: day.date, value: day[active.id] || 0 }));
+  const compare = `vs the ${RANGE} days before`;
 
-  const recentOrders = stats?.recent_orders || [];
-
-  const getStatusClass = (s) => {
-    switch (s) {
-      case "PENDING":    return "pending";
-      case "CONFIRMED":  return "processing";
-      case "PROCESSING": return "processing";
-      case "DELIVERED":  return "processing";
-      case "COMPLETED":  return "completed";
-      case "CANCELLED":  return "cancelled";
-      default:           return "pending";
-    }
-  };
-
-  const getStatusLabel = (s) => {
-    if (!s) return "—";
-    if (s === "CONFIRMED") return "Confirmed";
-    return s.charAt(0) + s.slice(1).toLowerCase();
-  };
+  const platform = stats ? [
+    { label: "Accounts", value: number(stats.total_users), note: `${number(stats.active_users)} active`, to: adminPath("users") },
+    { label: "Team Workspaces", value: number(stats.total_teams), to: adminPath("teams") },
+    { label: "Contacts Captured", value: number(stats.total_contacts), to: adminPath("analytics") },
+    { label: "Profile Visits", value: number(stats.total_scans), to: adminPath("analytics") },
+    { label: "Active Coupons", value: number(stats.active_coupons), to: adminPath("coupons") },
+    { label: "New Messages", value: number(newMessages), to: adminPath("messages") },
+  ] : [];
 
   return (
-    <div className="admin-dashboard-page">
-      <AdminSidebar />
+    <AppShell admin title="Dashboard">
+      <PageBody>
+        <PageHeader
+          eyebrow={today()}
+          title="Overview"
+          description="Platform activity, print orders, and pending items across QRCard."
+        >
+          <Button variant="secondary" className="h-10 rounded-full px-4" disabled={loading} onClick={() => setRound((r) => r + 1)}>
+            <RefreshCw data-icon="inline-start" className={loading ? "animate-spin" : undefined} />
+            Refresh
+          </Button>
+        </PageHeader>
 
-      <main className="admin-main">
-        {/* Header — no user chip, it lives in sidebar */}
-        <div className="admin-header">
-          <div className="admin-header-left">
-            <h1>Admin Dashboard</h1>
-            <p>Manage users, profiles, printing orders, and design requests.</p>
-          </div>
-        </div>
+        {error && (
+          <Alert variant="destructive">
+            <CircleAlert aria-hidden="true" />
+            <AlertTitle>Dashboard Did Not Load</AlertTitle>
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
 
-        {error && <div className="au-notice error" style={{ marginBottom: 24 }}>{error}</div>}
-
-        {loading ? (
-          <div className="admin-loading"><div className="spinner" /><p>Loading metrics…</p></div>
-        ) : (
+        {loading && !stats ? (
+          <DashboardSkeleton />
+        ) : stats && (
           <>
-            {/* ── Stat cards ── */}
-            <section className="admin-stats-grid">
-              {[
-                { key: "users",   label: "Total Users",    value: stats?.total_users ?? 0,        sub: "Registered users",  color: "blue-text",   icon: STAT_ICONS.users,   to: "/admin-users" },
-                { key: "active",  label: "Active Users",   value: stats?.active_users ?? 0,       sub: "Active accounts",   color: "green-text",  icon: STAT_ICONS.active,  to: "/admin-profiles" },
-                { key: "orders",  label: "Total Orders",   value: totalOrders,                    sub: "Print requests",    color: "purple-text", icon: STAT_ICONS.orders,  to: "/admin-orders" },
-                { key: "pending", label: "Pending Orders", value: stats?.orders?.pending ?? 0,    sub: "Needs action",      color: "orange-text", icon: STAT_ICONS.pending, to: "/admin-orders" },
-              ].map(({ key, label, value, sub, color, icon, to }) => (
-                <button key={key} type="button" className="admin-stat-card" onClick={() => navigate(to)}>
-                  <div className="asc-top">
-                    <p>{label}</p>
-                    <div className={`asc-icon asc-icon-${key}`}>
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" width="18" height="18">{icon}</svg>
-                    </div>
-                  </div>
-                  <h2>{value}</h2>
-                  <span className={color}>{sub}</span>
-                </button>
-              ))}
-            </section>
+            <AttentionStrip counts={stats.needs_action} />
 
-            <section className="admin-content-grid">
-              {/* ── Recent orders table ── */}
-              <div className="recent-printing-card">
-                <div className="admin-card-title-row">
-                  <div>
-                    <h2>Recent Printing Orders</h2>
-                    <p>Latest printing requests from users</p>
-                  </div>
-                  <button type="button" className="admin-view-all-btn" onClick={() => navigate("/admin-orders")}>
-                    View All →
-                  </button>
-                </div>
+            {/* The last 30 days against the 30 before, from the same counts the Analytics page uses. */}
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <Kpi
+                icon={Banknote}
+                label="Revenue, 30 Days"
+                value={totals ? rupees(totals.revenue) : formatPaisa(stats.money?.paid_revenue_30_days?.amount || 0)}
+                change={totals?.revenueChange}
+                hint={totals ? compare : undefined}
+                spark={spark("revenue")}
+                info="Paid orders, incl. delivery and test-mode payments."
+              />
+              <Kpi
+                icon={UserPlus}
+                label="New Sign-Ups"
+                value={totals ? number(totals.signups) : "—"}
+                change={totals?.signupsChange}
+                hint={totals ? compare : "Trend unavailable"}
+                spark={spark("signups")}
+              />
+              <Kpi
+                icon={Eye}
+                label="Profile Visits"
+                value={totals ? number(totals.scans) : "—"}
+                change={totals?.scansChange}
+                hint={totals ? `${number(totals.unique)} unique visitors` : "Trend unavailable"}
+                spark={spark("scans")}
+                info="Excludes owners' own views and bots."
+              />
+              <Kpi
+                icon={Package}
+                label="Orders Placed"
+                value={totals ? number(totals.orders) : "—"}
+                change={totals?.ordersChange}
+                hint={totals ? compare : "Trend unavailable"}
+                spark={spark("orders")}
+              />
+            </div>
 
-                <div className="admin-table-wrapper">
-                  <table className="admin-orders-table">
-                    <thead>
-                      <tr>
-                        <th>Order ID</th>
-                        <th>Customer</th>
-                        <th>Quantity</th>
-                        <th>Status</th>
-                        <th>Action</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {recentOrders.length === 0 ? (
-                        <tr><td colSpan="5" style={{ textAlign: "center", padding: "28px", color: "var(--text-tertiary)" }}>No recent orders.</td></tr>
-                      ) : (
-                        recentOrders.map((order) => (
-                          <tr key={order.id}>
-                            <td style={{ fontFamily: "'Space Grotesk', monospace", fontWeight: 700 }}>
-                              #{order.id.slice(0, 8).toUpperCase()}
-                            </td>
-                            <td>
-                              <div className="admin-user-cell">
-                                <div className="admin-user-avatar">
-                                  {(order.user?.username || "U").slice(0, 2).toUpperCase()}
-                                </div>
-                                <span>{order.user?.username || order.user?.email || "Unknown"}</span>
-                              </div>
-                            </td>
-                            <td>{order.quantity} cards</td>
-                            <td>
-                              <span className={`admin-status ${getStatusClass(order.status)}`}>
-                                {getStatusLabel(order.status)}
-                              </span>
-                            </td>
-                            <td>
-                              <button
-                                type="button"
-                                className="admin-icon-action"
-                                onClick={() => navigate("/admin-orders")}
-                              >
-                                View
-                              </button>
-                            </td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
+            <div className="grid gap-4 xl:grid-cols-3">
+              <Card className={`${PANEL} xl:col-span-2`}>
+                <CardHeader>
+                  <CardTitle className="text-lg tracking-tight">Last 30 Days</CardTitle>
+                  <CardAction>
+                    <Button variant="ghost" size="sm" className="rounded-full" asChild>
+                      <Link to={adminPath("analytics")}>
+                        <ChartNoAxesCombined data-icon="inline-start" />
+                        Analytics
+                      </Link>
+                    </Button>
+                  </CardAction>
+                </CardHeader>
+                <CardContent className="flex flex-col gap-4">
+                  <ToggleGroup
+                    type="single"
+                    variant="outline"
+                    size="sm"
+                    value={metric}
+                    onValueChange={(value) => { if (value) setMetric(value); }}
+                    aria-label="Which trend to show"
+                    className="flex-wrap justify-start"
+                  >
+                    {METRICS.map((m) => (
+                      <ToggleGroupItem key={m.id} value={m.id} className="px-3">{m.label}</ToggleGroupItem>
+                    ))}
+                  </ToggleGroup>
+                  {chartData.length > 1 ? (
+                    <TrendChart data={chartData} label={active.label} format={active.format} />
+                  ) : (
+                    <p className="flex h-64 items-center justify-center rounded-xl border border-dashed text-sm text-muted-foreground">
+                      The trend could not be loaded.
+                    </p>
+                  )}
+                </CardContent>
+              </Card>
+
+              <OrderPipeline orders={stats.orders} />
+            </div>
+
+            <div className="grid gap-4 xl:grid-cols-3">
+              <RecentOrders orders={stats.recent_orders || []} className="xl:col-span-2" />
+              <div className="flex flex-col gap-4">
+                <MoneySummary money={stats.money} />
+                <PlatformSnapshot rows={platform} />
               </div>
-
-              {/* ── Quick actions ── */}
-              <aside className="quick-admin-card">
-                <h3 className="quick-admin-title">Quick Actions</h3>
-
-                <div className="admin-action-list">
-                  {ACTION_ITEMS.map(({ label, to, icon }) => (
-                    <button key={to} type="button" className="admin-action-btn" onClick={() => navigate(to)}>
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" width="16" height="16">{icon}</svg>
-                      {label}
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="14" height="14" style={{ marginLeft: "auto", opacity: 0.4 }}>
-                        <polyline points="9 18 15 12 9 6"/>
-                      </svg>
-                    </button>
-                  ))}
-                </div>
-
-                {stats?.orders?.pending > 0 && (
-                  <button type="button" className="admin-warning-box" onClick={() => navigate("/admin-orders")}>
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16">
-                      <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
-                      <line x1="12" y1="9" x2="12" y2="13"/>
-                      <line x1="12" y1="17" x2="12.01" y2="17"/>
-                    </svg>
-                    {stats.orders.pending} order{stats.orders.pending > 1 ? "s" : ""} need{stats.orders.pending === 1 ? "s" : ""} review
-                  </button>
-                )}
-              </aside>
-            </section>
+            </div>
           </>
         )}
-      </main>
-    </div>
+      </PageBody>
+    </AppShell>
   );
 };
+
+function DashboardSkeleton() {
+  return (
+    <div className="flex flex-col gap-8" role="status" aria-label="Loading the dashboard">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+        {[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-24 rounded-2xl" />)}
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-36 rounded-3xl" />)}
+      </div>
+      <div className="grid gap-4 xl:grid-cols-3">
+        <Skeleton className="h-96 rounded-3xl xl:col-span-2" />
+        <Skeleton className="h-96 rounded-3xl" />
+      </div>
+    </div>
+  );
+}
 
 export default AdminDashboard;

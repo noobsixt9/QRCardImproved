@@ -51,10 +51,14 @@ Rules:
     const completion = await groq.chat.completions.create({
       model:       GROQ_MODEL,
       messages,
-      max_tokens:  150,
+      // Room for the model's own reasoning as well as the bio: with a tight limit a
+      // reasoning model spends it all thinking and returns no text.
+      max_tokens:  700,
+      reasoning_effort: 'low',
       temperature: 0.7,
     })
     const bio = completion.choices[0]?.message?.content?.trim().replace(/^["']|["']$/g, '') || ''
+    if (!bio) throw new Error('The model returned no text')
     return { bio }
   } catch (err) {
     console.error('Groq AI error:', err.message)
@@ -116,7 +120,8 @@ async function getCompletenessSuggestions(userId) {
           content: `A user's digital visiting card profile is ${score}% complete. Missing fields: ${missing.join(', ')}. Give 3 specific tips to improve it.`,
         },
       ],
-      max_tokens: 120,
+      max_tokens: 600,
+      reasoning_effort: 'low',
       temperature: 0.5,
     })
     const suggestions = parseSuggestions(completion.choices[0]?.message?.content || '')
@@ -136,4 +141,82 @@ async function getCompletenessSuggestions(userId) {
   }
 }
 
-module.exports = { generateBio, getCompletenessSuggestions }
+// `templateOnly`: the account's monthly AI allowance is used up (plans/plan.guard.js), so the
+// built-in template is returned without calling the AI.
+async function generateFollowUp(userId, payload = {}, { templateOnly = false } = {}) {
+  const { name, role, company, note, channel = 'whatsapp' } = payload
+  if (!name || !String(name).trim()) {
+    const err = new Error('Contact name is required')
+    err.status = 400
+    throw err
+  }
+
+  const profile = await prisma.profile.findUnique({ where: { user_id: userId } })
+  const senderName = profile?.full_name || 'me'
+  const senderRole = [profile?.job_title, profile?.company].filter(Boolean).join(' at ')
+  const firstName = String(name).trim().split(/\s+/)[0]
+  const cleanChannel = ['email', 'whatsapp', 'linkedin'].includes(channel) ? channel : 'whatsapp'
+
+  const fallbackSubject = `Great connecting, ${firstName}!`
+  const fallbackBody =
+    cleanChannel === 'email'
+      ? `Hi ${firstName},\n\nIt was great connecting with you${company ? ` from ${company}` : ''}${note ? ` — ${note}` : ''}. I'd love to stay in touch and explore how we can work together.\n\nBest,\n${senderName}${senderRole ? `\n${senderRole}` : ''}`
+      : `Hi ${firstName}! Great connecting with you${company ? ` (${company})` : ''}${note ? ` — ${note}` : ''}. Here's my contact so we can stay in touch. — ${senderName}`
+
+  const groq = templateOnly ? null : getGroqClient()
+  if (!groq) {
+    return { subject: cleanChannel === 'email' ? fallbackSubject : null, message: fallbackBody, channel: cleanChannel, provider: 'template' }
+  }
+
+  try {
+    const completion = await groq.chat.completions.create({
+      model: GROQ_MODEL,
+      messages: [
+        {
+          role: 'system',
+          content: `You are an executive networking assistant drafting a warm, concise post-meeting follow-up for a digital business card user.
+Channel: ${cleanChannel}.
+Rules:
+- Keep it natural, human, zero fluff, no placeholders like [Date]
+- If channel is whatsapp or linkedin: 2-3 short sentences max, conversational
+- If channel is email: include a crisp first line "Subject: ..." then a blank line, then a short 3-4 sentence email body signed by the sender
+- Output ONLY the message text.`,
+        },
+        {
+          role: 'user',
+          content: [
+            `Sender: ${senderName}${senderRole ? ` (${senderRole})` : ''}`,
+            `Recipient: ${name}${role ? `, ${role}` : ''}${company ? ` at ${company}` : ''}`,
+            note ? `Context / meeting note: ${note}` : 'Context: Exchanged QR business cards recently.',
+          ].join('\n'),
+        },
+      ],
+      max_tokens: 800,
+      reasoning_effort: 'low',
+      temperature: 0.65,
+    })
+
+    const raw = completion.choices[0]?.message?.content?.trim()
+    // No text from the model: the template below, marked as such (and so not counted as an AI use).
+    if (!raw) throw new Error('The model returned no text')
+    if (cleanChannel === 'email' && /^subject:/i.test(raw)) {
+      const [firstLine, ...rest] = raw.split('\n')
+      return {
+        subject: firstLine.replace(/^subject:\s*/i, '').trim(),
+        message: rest.join('\n').trim(),
+        channel: cleanChannel,
+        provider: 'groq',
+      }
+    }
+    return {
+      subject: cleanChannel === 'email' ? fallbackSubject : null,
+      message: raw,
+      channel: cleanChannel,
+      provider: 'groq',
+    }
+  } catch {
+    return { subject: cleanChannel === 'email' ? fallbackSubject : null, message: fallbackBody, channel: cleanChannel, provider: 'template' }
+  }
+}
+
+module.exports = { generateBio, generateFollowUp, getCompletenessSuggestions }

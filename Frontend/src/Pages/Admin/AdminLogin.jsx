@@ -1,8 +1,20 @@
-import { useState, useEffect, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { adminPath } from "@/config/surface-routes";
+import { openOn } from "@/config/surfaces";
+import { sessionEndedKey, sessionEnglish } from "@/i18n/use-session-text";
+import { sessionEndReason, storeSession } from "@/lib/session";
+import { useState, useRef } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { API_URL } from "../../config/api";
-import RecaptchaWidget, { useRecaptchaScript } from "../../Component/RecaptchaWidget";
-import "../../CSS/Admin/AdminLogin.css";
+import RecaptchaWidget from "../../Component/RecaptchaWidget";
+import { useRecaptchaScript } from "@/hooks/use-recaptcha-script";
+import { CaptchaRow, FormMessage } from "@/components/app/auth-layout";
+import { AdminAuthLayout } from "@/components/app/admin/admin-auth-layout";
+import { AdminTwoStepSignIn } from "@/components/app/admin/admin-two-step";
+import { PasswordInput } from "@/components/app/password-input";
+import { Button } from "@/components/ui/button";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Spinner } from "@/components/ui/spinner";
 
 const AdminLogin = () => {
   const navigate = useNavigate();
@@ -11,55 +23,58 @@ const AdminLogin = () => {
 
   const [email, setEmail]           = useState("");
   const [password, setPassword]     = useState("");
-  const [error, setError]           = useState("");
+  // Why the admin was sent back here (an expired session, a deactivated account): AdminGuard says.
+  const location = useLocation();
+  const [error, setError]           = useState(() => {
+    if (typeof location.state?.reason === "string") return location.state.reason;
+    // Sent here by lib/session.js with "?session=ended" (a reason, never a token).
+    const endedKey = sessionEndedKey(sessionEndReason(location.search));
+    return endedKey ? sessionEnglish(endedKey) : "";
+  });
   const [loading, setLoading]       = useState(false);
   const [showForgot, setShowForgot] = useState(false);
   const [resetEmail, setResetEmail] = useState("");
   const [resetMsg, setResetMsg]     = useState("");
 
-  // If already logged in as admin, redirect to dashboard
-  useEffect(() => {
-    const role = localStorage.getItem("userRole");
-    const token = localStorage.getItem("token");
-    if (token && role === "ADMIN") {
-      navigate("/admin-dashboard", { replace: true });
+  // The code step of a two-step sign-in. The challenge is kept in memory only.
+  const [challenge, setChallenge] = useState("");
+  const finishSignIn = ({ token, user, two_step_setup_required: mustSetUp }) => {
+    // Verify this is an admin account
+    if (user?.role !== "ADMIN") {
+      throw new Error("Access denied. This portal is for administrators only.");
     }
-  }, [navigate]);
+    storeSession({ token, user, role: user.role });
+    // REQUIRE_ADMIN_2FA: the panel answers nothing until two-step sign-in is on, so start there.
+    navigate(mustSetUp ? `${adminPath("settings")}?two-step=required` : adminPath("dashboard"), { replace: true });
+  };
+  const handleTwoStepSignedIn = (data) => {
+    try { finishSignIn(data); } catch (err) { setChallenge(""); setError(err.message); }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
 
     // Get reCAPTCHA token
-    const recaptchaToken = recaptchaRef.current?.getToken?.() || "";
+    const recaptchaToken = (await recaptchaRef.current?.getTokenAsync?.()) || "";
 
     setLoading(true);
     try {
       const res = await fetch(`${API_URL}/auth/login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim(), password, recaptchaToken }),
+        body: JSON.stringify({ email: email.trim().toLowerCase(), password, recaptchaToken }),
       });
 
       const result = await res.json();
 
       if (!res.ok) {
-        throw new Error(result.message || "Login failed. Please try again.");
+        throw new Error(result.errors?.[0]?.message || result.message || "Login failed. Please try again.");
       }
 
-      const { token, user } = result.data || result;
-
-      // Verify this is an admin account
-      if (user?.role !== "ADMIN") {
-        throw new Error("Access denied. This portal is for administrators only.");
-      }
-
-      // Store session
-      localStorage.setItem("token", token);
-      localStorage.setItem("userRole", user.role);
-      localStorage.setItem("user", JSON.stringify(user));
-
-      navigate("/admin-dashboard", { replace: true });
+      // An account with two-step sign-in: no session yet, the code step comes next.
+      if (result.data?.two_step_required) { setChallenge(result.data.challenge); return; }
+      finishSignIn(result.data || result);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -73,15 +88,16 @@ const AdminLogin = () => {
     setResetMsg("");
     if (!resetEmail.trim()) { setError("Please enter your email address."); return; }
     try {
-      const recaptchaToken = recaptchaRef.current?.getToken?.() || "";
+      const recaptchaToken = (await recaptchaRef.current?.getTokenAsync?.()) || "";
       const res = await fetch(`${API_URL}/auth/forgot-password`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: resetEmail.trim(), recaptchaToken }),
+        body: JSON.stringify({ email: resetEmail.trim().toLowerCase(), recaptchaToken }),
       });
       const result = await res.json();
       if (!res.ok) throw new Error(result.message || "Failed to send reset OTP.");
-      navigate(`/verify-otp?email=${encodeURIComponent(resetEmail.trim())}&purpose=PASSWORD_RESET`);
+      // The code is entered on the app address (sign-in pages live there); on one address this is /verify-otp as before.
+      openOn("app", `/verify-otp?email=${encodeURIComponent(resetEmail.trim())}&purpose=PASSWORD_RESET`, navigate);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -89,202 +105,74 @@ const AdminLogin = () => {
     }
   };
 
+  if (showForgot) {
+    return (
+      <AdminAuthLayout
+        title="Reset Admin Password"
+        description="We'll email you a one-time code."
+        footer={
+          <Button variant="link" className="h-auto p-0"
+            onClick={() => { setShowForgot(false); setError(""); recaptchaRef.current?.reset?.(); }}>
+            Back to Log In
+          </Button>
+        }
+      >
+        <form onSubmit={handleForgotPassword}>
+          <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor="reset-email">Email Address</FieldLabel>
+              <Input id="reset-email" type="email" autoComplete="email" autoFocus className="h-11 transition-[box-shadow,border-color] duration-200" value={resetEmail}
+                onChange={(e) => setResetEmail(e.target.value)} placeholder="admin@qrcard.com" required />
+            </Field>
+            <CaptchaRow><RecaptchaWidget ref={recaptchaRef} widgetKey="admin-forgot" /></CaptchaRow>
+            <FormMessage error={error} success={resetMsg} />
+            <Button type="submit" size="lg" className="h-11 w-full rounded-full transition-[transform,box-shadow,background-color] duration-200 hover:shadow-md active:scale-[0.99]" disabled={loading}>Send Reset Code</Button>
+          </FieldGroup>
+        </form>
+      </AdminAuthLayout>
+    );
+  }
+
+  if (challenge) {
+    return (
+      <AdminAuthLayout
+        title="Two-Step Sign-In"
+        description="Enter the 6-digit code from your authenticator app, or a recovery code."
+      >
+        <AdminTwoStepSignIn challenge={challenge} onSignedIn={handleTwoStepSignedIn} onBack={(message) => { setChallenge(""); setPassword(""); setError(message || ""); }} />
+      </AdminAuthLayout>
+    );
+  }
+
   return (
-    <div className="admin-login-page">
-      <div className="admin-login-card">
-        {/* Left panel */}
-        <div className="admin-login-left">
-          <div className="admin-login-brand">
-            <div className="admin-login-brand-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="22" height="22">
-                <rect x="3" y="3" width="7" height="7" rx="1"/>
-                <rect x="14" y="3" width="7" height="7" rx="1"/>
-                <rect x="3" y="14" width="7" height="7" rx="1"/>
-                <path d="M14 14h3v3h-3zM18 18h3v3h-3zM14 18h3v3h-3zM18 14h3v3h-3z"/>
-              </svg>
-            </div>
-            <span className="admin-login-brand-name">QRCard</span>
-          </div>
-
-          <div className="admin-login-hero">
-            <h1>Admin Portal</h1>
-            <p>Manage users, process orders, and control the platform from one place.</p>
-          </div>
-
-          <ul className="admin-login-features">
-            <li>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16">
-                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
-                <circle cx="9" cy="7" r="4"/>
-                <path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>
-              </svg>
-              User management & role control
-            </li>
-            <li>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16">
-                <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/>
-                <line x1="3" y1="6" x2="21" y2="6"/>
-                <path d="M16 10a4 4 0 0 1-8 0"/>
-              </svg>
-              Order processing & tracking
-            </li>
-            <li>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16">
-                <rect x="1" y="3" width="15" height="13" rx="2"/>
-                <path d="M16 8h4a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-1"/>
-                <circle cx="7" cy="18" r="1"/>
-                <circle cx="18" cy="18" r="1"/>
-              </svg>
-              Vendor delivery management
-            </li>
-            <li>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16">
-                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
-                <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
-              </svg>
-              Secure, role-restricted access
-            </li>
-          </ul>
-        </div>
-
-        {/* Right panel */}
-        <div className="admin-login-right">
-          <div className="admin-login-form-wrap">
-            {showForgot ? (
-              <>
-                <div className="admin-login-form-header">
-                  <h2>Reset Password</h2>
-                  <p>Enter your admin email to receive a reset OTP.</p>
-                </div>
-                <form className="admin-login-form" onSubmit={handleForgotPassword}>
-                  <div className="admin-field">
-                    <label htmlFor="reset-email">Email Address</label>
-                    <div className="admin-input-wrap">
-                      <svg className="admin-input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16">
-                        <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/>
-                        <polyline points="22,6 12,13 2,6"/>
-                      </svg>
-                      <input id="reset-email" type="email" value={resetEmail}
-                        onChange={e => { setResetEmail(e.target.value); setError(""); }}
-                        placeholder="admin@qrcard.com" required />
-                    </div>
-                  </div>
-                  <div className="admin-recaptcha-wrap">
-                    <RecaptchaWidget ref={recaptchaRef} widgetKey="admin-forgot" />
-                  </div>
-                  {error && (
-                    <div className="admin-login-error">{error}</div>
-                  )}
-                  <button type="submit" className="admin-login-btn" disabled={loading}>
-                    Send Reset OTP →
-                  </button>
-                  <div style={{ marginTop: 16, textAlign: "center" }}>
-                    <button type="button" className="admin-back-link"
-                      onClick={() => { setShowForgot(false); setError(""); recaptchaRef.current?.reset?.(); }}>
-                      ← Back to sign in
-                    </button>
-                  </div>
-                </form>
-              </>
-            ) : (
-              <>
-            <div className="admin-login-form-header">
-              <h2>Sign in</h2>
-              <p>Enter your administrator credentials to continue.</p>
-            </div>
-
-            <form className="admin-login-form" onSubmit={handleSubmit}>
-              {/* Email */}
-              <div className="admin-field">
-                <label htmlFor="admin-email">Email address</label>
-                <div className="admin-input-wrap">
-                  <svg className="admin-input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16">
-                    <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/>
-                    <polyline points="22,6 12,13 2,6"/>
-                  </svg>
-                  <input
-                    id="admin-email"
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="admin@qrcard.com"
-                    required
-                    autoComplete="email"
-                  />
-                </div>
-              </div>
-
-              {/* Password */}
-              <div className="admin-field">
-                <label htmlFor="admin-password">Password</label>
-                <div className="admin-input-wrap">
-                  <svg className="admin-input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16">
-                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
-                    <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
-                  </svg>
-                  <input
-                    id="admin-password"
-                    type="password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••••"
-                    required
-                    autoComplete="current-password"
-                  />
-                </div>
-              </div>
-
-              {/* reCAPTCHA */}
-              <div className="admin-recaptcha-wrap">
-                <RecaptchaWidget ref={recaptchaRef} widgetKey="admin-login" />
-              </div>
-
-              {/* Error */}
-              {error && (
-                <div className="admin-login-error">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="15" height="15">
-                    <circle cx="12" cy="12" r="10"/>
-                    <line x1="12" y1="8" x2="12" y2="12"/>
-                    <line x1="12" y1="16" x2="12.01" y2="16"/>
-                  </svg>
-                  {error}
-                </div>
-              )}
-
-              {/* Submit */}
-              <button
-                type="submit"
-                className="admin-login-btn"
-                disabled={loading}
-              >
-                {loading ? (
-                  <span className="admin-btn-spinner" />
-                ) : (
-                  <>
-                    Sign In
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16">
-                      <line x1="5" y1="12" x2="19" y2="12"/>
-                      <polyline points="12 5 19 12 12 19"/>
-                    </svg>
-                  </>
-                )}
-              </button>
-            </form>
-
-            <div className="admin-login-back" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <a href="/login">← Back to user login</a>
-              <button type="button" className="admin-back-link"
-                style={{ background: "none", border: "none", cursor: "pointer", color: "var(--accent)", fontSize: 13, fontWeight: 600 }}
+    <AdminAuthLayout title="Welcome Back" description="Sign in with your administrator account.">
+      <form onSubmit={handleSubmit}>
+        <FieldGroup>
+          <Field>
+            <FieldLabel htmlFor="admin-email">Email Address</FieldLabel>
+            <Input id="admin-email" type="email" autoComplete="email" autoFocus className="h-11 transition-[box-shadow,border-color] duration-200" value={email}
+              onChange={(e) => setEmail(e.target.value)} placeholder="admin@qrcard.com" required />
+          </Field>
+          <Field>
+            <div className="flex items-center justify-between">
+              <FieldLabel htmlFor="admin-password">Password</FieldLabel>
+              <Button type="button" variant="link" className="h-auto p-0 text-sm"
                 onClick={() => { setShowForgot(true); setResetEmail(email); setError(""); recaptchaRef.current?.reset?.(); }}>
-                Forgot password?
-              </button>
+                Forgot Password?
+              </Button>
             </div>
-            </>
-            )}
-          </div>
-        </div>
-      </div>
-    </div>
+            <PasswordInput id="admin-password" autoComplete="current-password" className="h-11 transition-[box-shadow,border-color] duration-200" value={password}
+              onChange={(e) => setPassword(e.target.value)} placeholder="Your password" required />
+          </Field>
+          <CaptchaRow><RecaptchaWidget ref={recaptchaRef} widgetKey="admin-login" /></CaptchaRow>
+          <FormMessage error={error} />
+          <Button type="submit" size="lg" className="h-11 w-full rounded-full transition-[transform,box-shadow,background-color] duration-200 hover:shadow-md active:scale-[0.99]" disabled={loading}>
+            {loading && <Spinner data-icon="inline-start" />}
+            {loading ? "Signing In" : "Sign In"}
+          </Button>
+        </FieldGroup>
+      </form>
+    </AdminAuthLayout>
   );
 };
 

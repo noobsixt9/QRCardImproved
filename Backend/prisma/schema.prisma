@@ -26,48 +26,175 @@ enum OrderStatus {
   CANCELLED
 }
 
+// How the customer chose to pay for a print order.
+enum PaymentMethod {
+  COD
+  ESEWA
+  KHALTI
+  BANK_TRANSFER
+}
+
+enum OrderPaymentStatus {
+  UNPAID
+  PAID
+}
+
+enum PaymentProvider {
+  ESEWA
+  KHALTI
+}
+
+enum PaymentStatus {
+  INITIATED
+  PAID
+  FAILED
+  CANCELLED
+  EXPIRED
+}
+
 model User {
   id            String          @id @default(uuid()) @db.Uuid
   firebase_uid  String?         @unique
-  email         String
+  // An account has an email address, a mobile number, or both. One of them is always set
+  // (checked in code). Uniqueness of each is checked in code too.
+  email         String?
+  // Mobile number in international form (+97798XXXXXXXX), set once it has been confirmed by SMS.
+  phone         String?
+  phone_verified_at DateTime?
   username      String          @unique
   password_hash String?
   reset_token   String?
   reset_expires DateTime?
+  // Every sign-in token carries the version it was issued under. Raising this number ends
+  // every session of the account at once: on a password change or reset, on "sign out
+  // everywhere", and when an admin deactivates the account or changes its role.
+  token_version Int             @default(0)
+  // When this account was first shown the plan chooser (/welcome) and chose or skipped. Null:
+  // not yet, so the first sign-in leads there. Kept on the server so it holds across devices.
+  plan_prompted_at DateTime?
+  // Round 10.
+  // Two-step sign-in (TOTP). The secret is stored encrypted with a per-purpose key; recovery
+  // codes as hashes; totp_last_step stops a code being used twice.
+  totp_secret_enc      String?
+  totp_enabled_at      DateTime?
+  totp_recovery_hashes Json?
+  totp_last_step       Int?
+  username_changed_at  DateTime?
+  // The mailbox key (utils/identity.js emailIdentityKey) of `email`, for fast same-mailbox lookups.
+  email_key            String?
+  // The language the person last used the app in ("en" | "ne"), for emails, SMS and receipts.
+  language             String?
+  // When the password was last set, shown to the owner and useful when reviewing an incident.
+  password_changed_at DateTime?
   role          Role            @default(USER)
   is_active     Boolean         @default(true)
   is_verified   Boolean         @default(false)
   created_at    DateTime        @default(now())
   updated_at    DateTime        @updatedAt
 
-  profile       Profile?
-  qr_codes      QRCode[]
-  orders        PrintingOrder[]
+  profile        Profile?
+  qr_codes       QRCode[]
+  orders         PrintingOrder[]
+  payments       Payment[]
+  links          ProfileLink[]
+  contacts       Contact[]
+  scan_events    ScanEvent[]
+  cards          UserCard[]
+  owned_teams    Team[]          @relation("TeamOwner")
+  access_requests AccessRequest[]
+  notifications   Notification[]
+  team_members   TeamMember[]
+  email_verifications EmailVerification[]
+  plan_purchases PlanPurchase[]
+  inquiries      Inquiry[]
+  queues         Queue[]
+  blog_posts     BlogPost[]
+  appointments   Appointment[]
+  feedback       Feedback[]
+  credits        Credit[]
+  coupon_uses    CouponRedemption[]
+  // The code this user shares to invite others, and who invited them (uniqueness is checked in code)
+  referral_code  String?
+  referred_by_id String?         @db.Uuid
+  // The individual plan (tier) this account is on. Empty means the default plan.
+  // An admin assigns it; when plan_expires_at passes, the account is back on the default plan.
+  plan_id         String?        @db.Uuid
+  plan            Plan?          @relation(fields: [plan_id], references: [id], onDelete: SetNull)
+  plan_expires_at DateTime?
+  plan_note       String?
+  usage           UsageCounter[]
+
+  @@index([referral_code])
+  @@index([plan_id])
 
   @@index([email])
+  @@index([phone])
   @@index([username])
 }
 
 model Profile {
-  id                 String   @id @default(uuid()) @db.Uuid
-  user_id            String   @unique @db.Uuid
-  user               User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  id                   String   @id @default(uuid()) @db.Uuid
+  user_id              String   @unique @db.Uuid
+  user                 User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
 
-  full_name          String?
-  job_title          String?
-  company            String?
-  bio                String?
-  phone              String?
-  public_email       String?
-  website            String?
-  address            String?
-  avatar_url         String?
-  social_links       Json?
-  is_public          Boolean  @default(true)
-  completeness_score Int      @default(0)
+  full_name            String?
+  job_title            String?
+  company              String?
+  bio                  String?
+  phone                String?
+  public_email         String?
+  website              String?
+  address              String?
+  // Numbers for the WhatsApp and Viber buttons on the public profile, with country code
+  whatsapp             String?
+  viber                String?
+  avatar_url           String?
+  social_links         Json?
+  appearance           Json?
+  lead_capture_enabled Boolean  @default(true)
 
-  created_at         DateTime @default(now())
-  updated_at         DateTime @updatedAt
+  // Nepali (Devanagari) versions of the main details, for bilingual cards and profiles
+  full_name_ne         String?
+  job_title_ne         String?
+  company_ne           String?
+
+  // PERSONAL | BUSINESS | STUDENT: decides which extra section the public profile shows
+  profile_type         String   @default("PERSONAL")
+  // { phone, public_email, website, address }: each "public" | "hidden"; phone may also be "request"
+  privacy              Json?
+  // { hours: [{ day, open, close, closed }], map_url, items_title, items: [{ name, price, note }], payment_label }
+  business             Json?
+  payment_qr_url       String?
+  // { institution, program, graduation_year, skills: [], projects: [{ title, url, description }] }
+  student              Json?
+  cv_url               String?
+  // A PDF menu or brochure a business shares on its public profile
+  brochure_url         String?
+  // { open_to_work, roles: [], note }: shown as an "Open to Work" tag on the public profile
+  career               Json?
+  // Private details the owner may choose to give. Never part of the public profile or any
+  // public payload: used only for QRCard's own statistics and the admin's user filters.
+  date_of_birth        DateTime? @db.Date
+  gender               String?   // FEMALE | MALE | OTHER | UNDISCLOSED
+  // { name, label, url, ends_at }: a temporary featured link; also stamps new contacts with the event name
+  event_mode           Json?
+  // Days after meeting someone that a follow-up reminder becomes due (0 turns reminders off)
+  follow_up_days       Int      @default(3)
+  // Which notifications are also sent by email: { contact, number_request, order, payment, follow_up, summary }
+  notification_prefs   Json?
+  // Email addresses the owner has proved they control, shown as a badge on the public profile:
+  // { work: { domain, for, at }, student: { domain, for, at } }. `for` is the company or
+  // institution text at the time; the badge only shows while the profile still says the same.
+  verification         Json?
+
+  // Edits waiting to be published: only the fields that differ from what is live
+  draft                Json?
+  draft_updated_at     DateTime?
+  is_public            Boolean  @default(true)
+  completeness_score   Int      @default(0)
+
+  created_at           DateTime @default(now())
+  updated_at           DateTime @updatedAt
 
   @@index([user_id])
 }
@@ -101,6 +228,50 @@ model PrintingOrder {
   quantity      Int
   status        OrderStatus @default(PENDING)
   notes         String?
+  // The profile details as they were when the order was placed, to detect outdated printed cards
+  profile_snapshot Json?
+  // The print-ready PDF (both sides, with bleed and crop marks) built when the order was placed
+  print_file_url   String?
+
+  // What the order costs, in paisa, worked out on the server (orders/order.pricing.js).
+  // Empty on orders placed before prices were stored.
+  total_amount   Int?
+  payment_method PaymentMethod      @default(COD)
+  payment_status OrderPaymentStatus @default(UNPAID)
+  paid_at        DateTime?
+  payments       Payment[]
+  // A photo of the bank transfer or Fonepay slip the buyer uploaded; an admin checks it and marks the order paid
+  payment_proof_url String?
+  payment_proof_at  DateTime?
+
+  // Where it goes: INSIDE_RING_ROAD | KATHMANDU_VALLEY | OUTSIDE_VALLEY, with the city and a nearby landmark
+  delivery_zone     String?
+  delivery_city     String?
+  delivery_landmark String?
+  // Who carries it and their tracking number, typed in by an admin once it is handed over
+  courier_name      String?
+  tracking_number   String?
+  // Printed on the payment receipt when the buyer is a company
+  buyer_company     String?
+  buyer_pan         String?
+
+  // Money taken off, in paisa: by a coupon code and by referral credit. total_amount is what is left to pay.
+  coupon_code       String?
+  coupon_discount   Int       @default(0)
+  credit_used       Int       @default(0)
+  // A team owner ordering cards for several members at once: the team, and
+  // [{ member_id, name, job_title, card_slug, quantity }] as it was when ordered
+  team_id           String?   @db.Uuid
+  team_members      Json?
+  // The earlier order this one repeats
+  reorder_of        String?   @db.Uuid
+  // A cancelled order that had been paid: when an admin sent the money back, who, how much
+  // (paisa) and how (e.g. "eSewa refund, ref 000ABC"). Empty until the refund is recorded.
+  refunded_at       DateTime?
+  refunded_by       String?   @db.Uuid
+  refund_amount     Int?
+  refund_note       String?
+  coupon_uses       CouponRedemption[]
 
   created_at    DateTime    @default(now())
   updated_at    DateTime    @updatedAt
@@ -110,9 +281,46 @@ model PrintingOrder {
   @@index([vendor_id])
 }
 
+// One attempt to pay an order online. An order can have several; at most one becomes PAID
+// (enforced where payments are settled, in modules/payments/payment.service.js).
+model Payment {
+  id          String          @id @default(uuid()) @db.Uuid
+  // A payment is for a print order or for a plan purchase: exactly one of the two is set.
+  order_id    String?         @db.Uuid
+  order       PrintingOrder?  @relation(fields: [order_id], references: [id], onDelete: Cascade)
+  plan_purchase_id String?    @db.Uuid
+  plan_purchase    PlanPurchase? @relation(fields: [plan_purchase_id], references: [id], onDelete: Cascade)
+  user_id     String          @db.Uuid
+  user        User            @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  provider    PaymentProvider
+  // Paisa
+  amount      Int
+  status      PaymentStatus   @default(INITIATED)
+  // Ours, sent to the provider: eSewa transaction_uuid / Khalti purchase_order_id
+  reference   String          @unique
+  // Theirs: eSewa ref_id / Khalti pidx, then its transaction_id once paid
+  provider_ref String?
+  // The few fields of the provider's server-to-server answer that settled this attempt
+  provider_response Json?
+  // Made against the provider's sandbox: no real money moved
+  test_mode   Boolean         @default(false)
+  paid_at     DateTime?
+
+  created_at  DateTime        @default(now())
+  updated_at  DateTime        @updatedAt
+
+  @@index([order_id])
+  @@index([plan_purchase_id])
+  @@index([user_id])
+  @@index([status])
+}
+
 model SignupVerification {
   id            String   @id @default(uuid()) @db.Uuid
-  email         String   @unique
+  // Exactly one of the two: the address or the mobile number the code was sent to.
+  email         String?  @unique
+  phone         String?
   username      String
   password_hash String
   otp_hash      String
@@ -121,6 +329,7 @@ model SignupVerification {
 
   @@index([email])
   @@index([otp_expires])
+  @@index([phone])
 }
 
 model Vendor {
@@ -140,11 +349,608 @@ model Vendor {
 
 model OTP {
   id         String   @id @default(uuid()) @db.Uuid
-  email      String
+  // Exactly one of the two: where the code was sent.
+  email      String?
+  phone      String?
   code       String
   purpose    String   // REGISTRATION or PASSWORD_RESET
   expires_at DateTime
   created_at DateTime @default(now())
 
   @@index([email])
+  @@index([phone])
+}
+
+model ProfileLink {
+  id         String   @id @default(uuid()) @db.Uuid
+  user_id    String   @db.Uuid
+  user       User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  title      String
+  url        String
+  icon       String   @default("globe")
+  position   Int      @default(0)
+  active     Boolean  @default(true)
+  clicks     Int      @default(0)
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@index([user_id, position])
+}
+
+model Contact {
+  id         String   @id @default(uuid()) @db.Uuid
+  user_id    String   @db.Uuid
+  user       User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  name       String
+  role       String?
+  company    String?
+  email      String?
+  phone      String?
+  source     String   @default("Shared link")
+  tags       Json     @default("[]")
+  note       String?
+  is_new     Boolean  @default(true)
+  // Set when this contact is a QRCard profile the owner saved ("Save to My QRCard"): the
+  // account it belongs to, so the contact can link to the live card and is not saved twice.
+  saved_user_id String? @db.Uuid
+
+  // Where and when the owner met this person, and when to follow up
+  met_at         String?
+  met_on         DateTime?
+  follow_up_at   DateTime?
+  follow_up_done Boolean   @default(false)
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@index([user_id, created_at])
+}
+
+model ScanEvent {
+  id         String   @id @default(uuid()) @db.Uuid
+  user_id    String   @db.Uuid
+  user       User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  event_type String   // SCAN | LINK_CLICK | CONTACT_SAVE | CONTACT_EXCHANGE
+  link_id    String?
+  source     String?  // qr | nfc | link | email-sig
+  device     String?  // iPhone | Android | Desktop
+  city       String?
+  ip_hash    String?
+  // Anonymous per-browser visitor, hashed. Used for unique visitors and to ignore repeat loads.
+  visitor_key String?
+  user_agent String?
+
+  created_at DateTime @default(now())
+
+  @@index([user_id, created_at])
+  @@index([user_id, event_type])
+  @@index([user_id, visitor_key, created_at])
+}
+
+model UserCard {
+  id         String   @id @default(uuid()) @db.Uuid
+  user_id    String   @db.Uuid
+  user       User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  label      String
+  username   String
+  name       String
+  title      String?
+  company    String?
+  theme      String   @default("graphite")
+  accent     String?
+  is_primary Boolean  @default(false)
+  // Round 10: what a second card shows on its own public page, where it differs from the
+  // primary profile: { bio, phone, email, website, address, show: {...}, link_ids: [...] }.
+  content    Json     @default("{}")
+  is_active  Boolean  @default(false)
+  scans      Int      @default(0)
+  contacts   Int      @default(0)
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@index([user_id])
+}
+
+model Team {
+  id              String       @id @default(uuid()) @db.Uuid
+  name            String
+  slug            String       @unique
+  owner_id        String       @db.Uuid
+  owner           User         @relation("TeamOwner", fields: [owner_id], references: [id], onDelete: Cascade)
+
+  plan            String       @default("STARTER") // STARTER | GROWTH | ENTERPRISE
+  // Round 9. The paid TEAM plan this team is on (null: none), until when, and how many members
+  // it may have (null: no cap). Set when a team plan purchase is paid, or by an admin.
+  plan_id         String?      @db.Uuid
+  plan_expires_at DateTime?
+  seat_limit      Int?
+  // Round 10: BUSINESS (staff) or SCHOOL (students); and whether the public may check a member's ID.
+  kind            String       @default("BUSINESS")
+  public_verify   Boolean      @default(false)
+  brand_color     String       @default("#2e8b65")
+  logo_url        String?
+  locked_fields   Json         @default("{\"company\":true,\"theme\":true,\"logo\":true,\"disclaimer\":false}")
+  template_config Json         @default("{\"themeId\":\"graphite\",\"disclaimer\":\"\"}")
+
+  members         TeamMember[]
+
+  created_at      DateTime     @default(now())
+  updated_at      DateTime     @updatedAt
+
+  @@index([owner_id])
+}
+
+model TeamMember {
+  id         String   @id @default(uuid()) @db.Uuid
+  team_id    String   @db.Uuid
+  team       Team     @relation(fields: [team_id], references: [id], onDelete: Cascade)
+  user_id    String?  @db.Uuid
+  user       User?    @relation(fields: [user_id], references: [id], onDelete: SetNull)
+
+  name       String
+  email      String
+  job_title  String?
+  role       String   @default("MEMBER") // OWNER | ADMIN | MEMBER
+  status     String   @default("ACTIVE") // ACTIVE | INVITED | DEACTIVATED
+  card_slug  String?
+  // Invitation to claim this card: only the hash of the emailed token is kept
+  invite_token_hash String?
+  invite_expires    DateTime?
+  invited_at        DateTime?
+  joined_at         DateTime?
+  // Round 10: staff / student identity. member_no is the staff or student number the team
+  // gives; valid_until is the last day the ID is valid (null: no end date); verify_code is
+  // the short public code on the ID that a verification page looks up.
+  member_no         String?
+  valid_until       DateTime?
+  verify_code       String?
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@unique([team_id, email])
+  @@index([team_id])
+  @@index([invite_token_hash])
+  @@index([verify_code])
+}
+
+// A visitor asking to see a phone number the owner keeps on request.
+model AccessRequest {
+  id         String    @id @default(uuid()) @db.Uuid
+  user_id    String    @db.Uuid
+  user       User      @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  name       String
+  contact    String    // the visitor's own phone or email
+  message    String?
+  status     String    @default("PENDING") // PENDING | APPROVED | DENIED
+  token      String    @unique              // kept in the visitor's browser; reveals the number once approved
+  kind       String    @default("PHONE")    // PHONE | CV: what the visitor asked to see
+
+  created_at DateTime  @default(now())
+  decided_at DateTime?
+
+  @@index([user_id, status])
+}
+
+// One item in the owner's notification list (the bell).
+model Notification {
+  id         String    @id @default(uuid()) @db.Uuid
+  user_id    String    @db.Uuid
+  user       User      @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  type       String    // CONTACT | NUMBER_REQUEST | FOLLOW_UP | ORDER | PAYMENT | SCAN_SUMMARY
+  title      String
+  body       String?
+  link       String?   // in-app path to open, e.g. /contacts
+  data       Json?
+  // Set for notifications that must exist only once (a day's summary, one follow-up reminder)
+  dedupe_key String?
+
+  read_at    DateTime?
+  emailed_at DateTime?
+  created_at DateTime  @default(now())
+
+  @@unique([user_id, dedupe_key])
+  @@index([user_id, created_at])
+  @@index([user_id, read_at])
+}
+
+// A code emailed to a work or college address so the owner can prove they control it.
+model EmailVerification {
+  id         String   @id @default(uuid()) @db.Uuid
+  user_id    String   @db.Uuid
+  user       User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  email      String
+  kind       String   // WORK | STUDENT
+  code_hash  String
+  expires_at DateTime
+  attempts   Int      @default(0)
+  created_at DateTime @default(now())
+
+  @@index([user_id])
+  @@index([expires_at])
+}
+
+// A visitor asking a business for a time to come in. The owner confirms, declines or proposes another time.
+model Appointment {
+  id           String    @id @default(uuid()) @db.Uuid
+  user_id      String    @db.Uuid
+  user         User      @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  name         String
+  phone        String
+  email        String?
+  service      String?
+  preferred_at DateTime
+  note         String?
+  status       String    @default("PENDING") // PENDING | CONFIRMED | DECLINED | PROPOSED | CANCELLED
+  // The time the owner offered instead, and a short note back to the visitor
+  proposed_at  DateTime?
+  owner_note   String?
+  token        String    @unique             // kept in the visitor's browser to check on the request
+
+  created_at   DateTime  @default(now())
+  decided_at   DateTime?
+
+  @@index([user_id, status])
+  @@index([user_id, preferred_at])
+}
+
+// A private rating and comment a customer sends to the owner. Never shown publicly.
+model Feedback {
+  id         String   @id @default(uuid()) @db.Uuid
+  user_id    String   @db.Uuid
+  user       User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  rating     Int      // 1 to 5
+  comment    String?
+  name       String?
+  contact    String?
+  is_read    Boolean  @default(false)
+  // Testimonials: the customer may allow their words to be shown (may_publish, their choice
+  // when sending); the owner then decides whether to show them (is_published). Never
+  // published without both. display_name is how the customer asked to be named, if at all.
+  may_publish  Boolean  @default(false)
+  is_published Boolean  @default(false)
+  display_name String?
+  published_at DateTime?
+
+  created_at DateTime @default(now())
+
+  @@index([user_id, created_at])
+  @@index([user_id, is_published])
+}
+
+// A discount code for print orders, made by an admin.
+model Coupon {
+  id             String    @id @default(uuid()) @db.Uuid
+  code           String    @unique
+  kind           String    // PERCENT | FIXED
+  value          Int       // percent (1 to 100), or paisa for FIXED
+  max_discount   Int?      // paisa cap for PERCENT codes
+  min_amount     Int?      // paisa: the order must cost at least this before the discount
+  max_uses       Int?      // across everyone; empty means no limit
+  per_user_limit Int       @default(1)
+  used_count     Int       @default(0)
+  starts_at      DateTime?
+  expires_at     DateTime?
+  is_active      Boolean   @default(true)
+  note           String?
+
+  redemptions    CouponRedemption[]
+
+  created_at     DateTime  @default(now())
+  updated_at     DateTime  @updatedAt
+}
+
+model CouponRedemption {
+  id         String        @id @default(uuid()) @db.Uuid
+  coupon_id  String        @db.Uuid
+  coupon     Coupon        @relation(fields: [coupon_id], references: [id], onDelete: Cascade)
+  user_id    String        @db.Uuid
+  user       User          @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  // Exactly one of the two: the print order or the plan purchase the code was used on.
+  order_id   String?        @db.Uuid
+  order      PrintingOrder? @relation(fields: [order_id], references: [id], onDelete: Cascade)
+  plan_purchase_id String?  @db.Uuid
+  amount     Int           // paisa taken off
+
+  created_at DateTime      @default(now())
+
+  @@unique([coupon_id, order_id])
+  @@index([coupon_id, user_id])
+  @@index([plan_purchase_id])
+}
+
+// Referral credit ledger, in paisa: positive when earned, negative when spent on an order.
+model Credit {
+  id             String   @id @default(uuid()) @db.Uuid
+  user_id        String   @db.Uuid
+  user           User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  amount         Int
+  reason         String   // REFERRAL_EARNED | ORDER_SPENT | ORDER_REFUNDED | ADMIN
+  // Who the credit came from (the referred user) and the order that earned or spent it
+  source_user_id String?  @db.Uuid
+  order_id       String?  @db.Uuid
+  plan_purchase_id String? @db.Uuid // PLAN_SPENT | PLAN_REFUNDED rows
+  note           String?
+
+  created_at     DateTime @default(now())
+
+  @@index([user_id])
+  @@index([order_id])
+}
+
+// An individual plan (tier), defined by an admin: what it costs and what it allows.
+model Plan {
+  id            String   @id @default(uuid()) @db.Uuid
+  key           String   @unique          // short stable code, e.g. FREE, PRO
+  name          String
+  description   String?
+  // Paisa. Shown to customers as the price; no automatic billing exists, an admin assigns plans.
+  price_monthly Int      @default(0)
+  price_yearly  Int      @default(0)
+  // Monthly allowances and caps, e.g. { ai_bio: 10, ai_followup: 10, card_scan: 5, gallery_photos: 8 }.
+  // A missing key or null means "no limit".
+  limits        Json     @default("{}")
+  // Switches, e.g. { appointments: true, export_contacts: true }.
+  features      Json     @default("{}")
+  // What this entry is. ACCOUNT: a plan an account can be on (assignable, carries limits).
+  // PRODUCT: something bought once, such as a print pack. TEAM: a team tier. The last two are
+  // shown on the pricing section only; they cannot be assigned to an account here.
+  kind          String   @default("ACCOUNT")
+  // How the price is worded on the pricing section:
+  // FREE | ONE_TIME | MONTHLY | PER_MEMBER | CUSTOM (CUSTOM shows "Custom" and no figure)
+  billing       String   @default("MONTHLY")
+  // Pricing section: whether it is listed, an optional badge (BEST_VALUE | COMING_SOON), and
+  // the wording in both languages:
+  // { name_ne, description_ne, features_en: [], features_ne: [], cta_en, cta_ne, cta_href }
+  show_on_landing Boolean @default(false)
+  badge         String?
+  marketing     Json     @default("{}")
+  is_default    Boolean  @default(false)  // the plan of every account with no plan_id
+  is_active     Boolean  @default(true)   // inactive plans can no longer be assigned
+  sort_order    Int      @default(0)
+
+  users         User[]
+  purchases     PlanPurchase[]
+
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+}
+
+// How many times an account used a counted feature in one calendar month (Nepal time).
+model UsageCounter {
+  id         String   @id @default(uuid()) @db.Uuid
+  user_id    String   @db.Uuid
+  user       User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  feature    String   // ai_bio | ai_followup | card_scan
+  period     String   // "2026-11"
+  count      Int      @default(0)
+
+  updated_at DateTime @updatedAt
+
+  @@unique([user_id, feature, period])
+  @@index([period, feature])
+}
+
+// Someone buying an account plan for a number of months with eSewa, Khalti or a bank transfer.
+// There is no automatic renewal: when the months run out the account is back on the default plan.
+model PlanPurchase {
+  id          String   @id @default(uuid()) @db.Uuid
+  user_id     String   @db.Uuid
+  user        User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  plan_id     String   @db.Uuid
+  plan        Plan     @relation(fields: [plan_id], references: [id], onDelete: Restrict)
+
+  months      Int
+  // Paisa, worked out on the server when the purchase was started; plan name and unit price as they were then.
+  amount      Int
+  plan_name   String
+  unit_price  Int
+  status      String   @default("PENDING") // PENDING | PAID | CANCELLED | EXPIRED
+  payment_method String                     // ESEWA | KHALTI | BANK_TRANSFER
+  paid_at     DateTime?
+  // The period this purchase bought, set when it is paid: it extends a period still running.
+  starts_at   DateTime?
+  ends_at     DateTime?
+  // Bank transfer only: the slip the buyer uploaded, for an admin to check
+  payment_proof_url String?
+  payment_proof_at  DateTime?
+
+  // Round 9. A purchase for a TEAM plan names the team and the seats paid for; the plan is then
+  // put on the team (Team.plan_id), not on the buyer's account.
+  team_id        String?  @db.Uuid
+  seats          Int?
+  billing_period String   @default("MONTHLY") // MONTHLY | YEARLY (yearly: `months` is 12, at the yearly price)
+  kind           String   @default("NEW")     // NEW | EXTEND | CHANGE (moved from another paid plan mid-term)
+  // How `amount` was reached: list_amount - proration_credit - coupon_discount - credit_used = amount.
+  list_amount      Int?
+  proration_credit Int    @default(0)
+  coupon_code      String?
+  coupon_discount  Int    @default(0)
+  credit_used      Int    @default(0)
+  // Refunds are recorded by an admin; the money itself is returned outside the app.
+  refunded_amount  Int    @default(0)
+  refunded_at      DateTime?
+  refund_note      String?
+  refunded_by      String?  @db.Uuid
+
+  payments    Payment[]
+
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  @@index([user_id, created_at])
+  @@index([status])
+  @@index([team_id])
+}
+
+// A business's own inquiry form filled in by a visitor. The questions live in
+// Profile.business.inquiry_form; `answers` is [{ id, label, value }] as they were asked.
+model Inquiry {
+  id         String   @id @default(uuid()) @db.Uuid
+  user_id    String   @db.Uuid
+  user       User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  name       String
+  contact    String   // the visitor's own phone or email
+  answers    Json     @default("[]")
+  status     String   @default("NEW") // NEW | CONTACTED | CLOSED
+  owner_note String?
+  is_read    Boolean  @default(false)
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@index([user_id, created_at])
+  @@index([user_id, status])
+}
+
+// A waiting line a business runs (a clinic's OPD, a service counter). Numbers restart each day.
+model Queue {
+  id         String   @id @default(uuid()) @db.Uuid
+  user_id    String   @db.Uuid
+  user       User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  name       String
+  is_open    Boolean  @default(false)
+  // Shown to people waiting; minutes per person is the owner's own estimate
+  note       String?
+  minutes_per_person Int @default(5)
+  max_waiting Int      @default(50)
+
+  tickets    QueueTicket[]
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@index([user_id])
+}
+
+model QueueTicket {
+  id        String   @id @default(uuid()) @db.Uuid
+  queue_id  String   @db.Uuid
+  queue     Queue    @relation(fields: [queue_id], references: [id], onDelete: Cascade)
+
+  day       String   // "2026-11-23" in Nepal time: numbers are per queue per day
+  number    Int
+  name      String?
+  phone     String?
+  status    String   @default("WAITING") // WAITING | CALLED | SERVED | SKIPPED | CANCELLED
+  token     String   @unique              // kept in the visitor's browser to follow their place
+  called_at DateTime?
+  done_at   DateTime?
+
+  created_at DateTime @default(now())
+
+  @@unique([queue_id, day, number])
+  @@index([queue_id, day, status])
+}
+
+// An article on the site's blog, written by an admin. English is required; Nepali is optional.
+model BlogPost {
+  id          String   @id @default(uuid()) @db.Uuid
+  slug        String   @unique
+  title       String
+  title_ne    String?
+  excerpt     String?
+  excerpt_ne  String?
+  // Markdown, a limited safe subset (no raw HTML)
+  body        String
+  body_ne     String?
+  cover_url   String?
+  tags        Json     @default("[]")
+  status      String   @default("DRAFT") // DRAFT | PUBLISHED
+  published_at DateTime?
+  author_id   String?  @db.Uuid
+  author      User?    @relation(fields: [author_id], references: [id], onDelete: SetNull)
+
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  @@index([status, published_at])
+}
+
+// A message sent to QRCard itself through the site's Contact page (not to a card owner).
+model SiteMessage {
+  id         String   @id @default(uuid()) @db.Uuid
+  name       String
+  // The sender's own email or phone, so QRCard can reply
+  contact    String
+  topic      String   @default("GENERAL") // GENERAL | SALES | TEAMS | SUPPORT | PRINTING | PARTNERSHIP
+  message    String
+  // The signed-in account that sent it, when there was one
+  user_id    String?  @db.Uuid
+  status     String   @default("NEW") // NEW | REPLIED | CLOSED
+  admin_note String?
+  handled_by String?  @db.Uuid
+  handled_at DateTime?
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@index([status, created_at])
+}
+
+// Round 10. A pending change of an account's email address: confirmed by a link sent to the
+// NEW address (only a hash of the token is kept); the old address is told. One per account.
+model IdentityChange {
+  id          String   @id @default(uuid()) @db.Uuid
+  user_id     String   @db.Uuid
+  kind        String   // EMAIL
+  new_value   String
+  token_hash  String
+  expires_at  DateTime
+  created_at  DateTime @default(now())
+
+  @@index([user_id])
+  @@index([token_hash])
+  @@index([expires_at])
+}
+
+// Round 10. What an admin did: who, what, to whom, from where. Append-only: no route edits or
+// deletes a row. `detail` holds small before/after facts, never secrets or whole records.
+model AdminAuditLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  actor_id    String?  @db.Uuid
+  actor_email String?
+  action      String   // e.g. USER_ROLE_CHANGED, ORDER_REFUNDED, USERS_EXPORTED
+  target_type String?  // USER | ORDER | PLAN | TEAM | VENDOR | COUPON | PURCHASE | BLOG | MESSAGE | SYSTEM
+  target_id   String?
+  summary     String
+  detail      Json?
+  ip          String?
+  user_agent  String?
+  created_at  DateTime @default(now())
+
+  @@index([created_at])
+  @@index([actor_id, created_at])
+  @@index([action, created_at])
+  @@index([target_type, target_id])
+}
+
+// Round 10. One line of an order's history: a status change, a payment, a note, a vendor
+// hand-off. Written when it happens; shown to the customer (public lines) and to admins (all).
+model OrderEvent {
+  id          String   @id @default(uuid()) @db.Uuid
+  order_id    String   @db.Uuid
+  kind        String   // CREATED | STATUS | PAYMENT | PROOF | VENDOR | REFUND | NOTE | DELIVERY
+  status      String?  // the order status after this event, for STATUS lines
+  summary     String
+  detail      Json?
+  actor_type  String   @default("SYSTEM") // SYSTEM | CUSTOMER | ADMIN | VENDOR
+  actor_id    String?  @db.Uuid
+  is_public   Boolean  @default(true)
+  created_at  DateTime @default(now())
+
+  @@index([order_id, created_at])
 }

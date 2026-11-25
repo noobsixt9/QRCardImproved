@@ -1,0 +1,162 @@
+/*
+ * Nepali text of the Analytics page. Same keys as analytics.en.js.
+ * The words for the headline numbers are the ones the dashboard already uses (shell.ne.js):
+ * भिजिट, फरक भिजिटर, सेभ भएका सम्पर्क, लिङ्क क्लिक. Kept in Latin: QR, NFC, CSV, URL,
+ * iPhone, Android and every digit. Hours are said with the part of the day (बिहान 9 बजे).
+ */
+export default {
+  "page.title": "एनालिटिक्स",
+  "page.description": "आफ्ना कार्डमा भएका भिजिट, फरक भिजिटर, सेभ गरिएका सम्पर्क र लिङ्क क्लिकहरूको विवरण हेर्नुहोस्।",
+  "page.loadFailed": "ताजा एनालिटिक्स लोड हुन सकेन",
+
+  /* range switch */
+  "range.aria": "मितिको अवधि",
+  "range.days": "{days} दिन",
+  "range.short": "{days} दिन",
+  "range.itemAria": "पछिल्लो {days} दिन",
+  "range.lastDays": "पछिल्लो {days} दिन",
+
+  /* export menu */
+  "export.button": "CSV निकाल्नुहोस्",
+  "export.allData": "सबै डेटा",
+  "export.daily": "दैनिक भिजिट",
+  "export.sources": "स्रोतअनुसार भिजिट",
+  "export.devices": "डिभाइस",
+  "export.cities": "सहर",
+  "export.hours": "दिनका घण्टा",
+  "export.links": "लिङ्कको प्रदर्शन",
+  "export.recent": "पछिल्ला गतिविधि",
+  "export.done": "{label} निकालियो",
+  "export.rowsOne": "{count} पङ्क्ति {file}.csv मा सेभ भयो",
+  "export.rowsMany": "{count} पङ्क्ति {file}.csv मा सेभ भए",
+  "export.countOne": "{count} पङ्क्ति निकालियो",
+  "export.countMany": "{count} पङ्क्ति निकालिए",
+
+  /* CSV column headings */
+  "column.date": "मिति",
+  "column.visits": "भिजिट",
+  "column.unique": "फरक भिजिटर",
+  "column.clicks": "लिङ्क क्लिक",
+  "column.saves": "सेभ भएका सम्पर्क",
+  "column.source": "स्रोत",
+  "column.share": "हिस्सा (%)",
+  "column.device": "डिभाइस",
+  "column.city": "सहर",
+  "column.hour": "घण्टा",
+  "column.link": "लिङ्क",
+  "column.url": "URL",
+  "column.status": "अवस्था",
+  "column.linkClicks": "क्लिक",
+  "column.time": "समय",
+  "column.action": "गतिविधि",
+  "status.visible": "देखिने",
+  "status.hidden": "लुकाइएको",
+
+  /* nothing yet */
+  "empty.title": "अहिलेसम्म कुनै भिजिट छैन",
+  "empty.body": "भिजिट ल्याउन आफ्नो QR कोड वा लिङ्क सेयर गर्नुहोस्।",
+
+  /* headline numbers */
+  "metric.visits": "भिजिट",
+  "metric.unique": "फरक भिजिटर",
+  "metric.saves": "सेभ भएका सम्पर्क",
+  "metric.clicks": "लिङ्क क्लिक",
+  "metric.returning": "फर्केर आएका भिजिटर",
+  "hint.noEarlier": "तुलना गर्न अघिल्लो अवधि छैन",
+  "hint.vsPrevious": "अघिल्लो {days} दिनको तुलनामा",
+  "info.visits": "प्रोफाइल खोलिएको। 30 मिनेटभित्रका दोहोरिएका एकै पटक गनिन्छन्।",
+  "info.unique": "यो अवधिका फरक-फरक ब्राउजर।",
+  "info.saves": "सम्पर्क सेभ र पठाइएका आदानप्रदान फारम।",
+  "info.clicks": "तपाईंको प्रोफाइलका लिङ्कमा भएका क्लिक।",
+  "info.offline": "अफलाइन कोडका स्क्यान गन्न सकिँदैन।",
+
+  /* visits over time */
+  "overTime.title": "समयअनुसार भिजिट",
+  "overTime.summary": "सबैभन्दा धेरै भिजिट भएको दिन: {day} ({count})",
+  "overTime.average": "दैनिक औसत",
+
+  /* sources */
+  "sources.title": "स्रोतअनुसार भिजिट",
+  "sources.unitVisits": "भिजिट",
+  "source.qr": "छापिएको कार्डको QR",
+  "source.nfc": "NFC ट्याप",
+  "source.link": "सेयर गरिएको लिङ्क",
+  "source.email-sig": "इमेल सिग्नेचर",
+  "source.vcard": "अफलाइन कार्ड लिङ्क",
+  "source.unknown": "नछुट्याइएको",
+
+  /* devices and hours */
+  "devices.title": "डिभाइस",
+  "device.Desktop": "कम्प्युटर",
+  "hours.title": "दिनको समयअनुसार भिजिट",
+  "hours.busiest": "सबैभन्दा धेरै भिजिट {from} देखि {to} बीच, {zone} अनुसार।",
+  "hours.none": "अहिलेसम्म कुनै भिजिट छैन।",
+  "hours.range": "{from} देखि {to} सम्म",
+  "zone.nepal": "नेपाली समय",
+
+  /* cities */
+  "cities.title": "सहरअनुसार भिजिट",
+  "cities.none": "यो अवधिमा कुनै भिजिट छैन।",
+  "city.unknown": "थाहा नभएको",
+
+  /* link performance */
+  "links.title": "लिङ्कको प्रदर्शन",
+  "links.manage": "मिलाउनुहोस्",
+  "links.emptyTitle": "अहिलेसम्म कुनै लिङ्क छैन",
+  "links.add": "लिङ्क थप्नुहोस्",
+  "links.hidden": "लुकाइएको",
+  "links.removed": "हटाइएका लिङ्क",
+  "links.unitClicks": "क्लिक",
+
+  /* recent activity */
+  "recent.title": "पछिल्ला गतिविधि",
+  "recent.search": "गतिविधि खोज्नुहोस्",
+  "recent.clearSearch": "खोज हटाउनुहोस्",
+  "recent.filter": "स्रोतअनुसार छान्नुहोस्",
+  "recent.allSources": "सबै स्रोत",
+  "recent.export": "निकाल्नुहोस्",
+  "recent.noMatchTitle": "मिल्ने गतिविधि भेटिएन",
+  "recent.noMatchBody": "अर्को शब्द वा स्रोत छानेर हेर्नुहोस्।",
+  "recent.emptyTitle": "अहिलेसम्म कुनै गतिविधि छैन",
+  "recent.clearFilters": "फिल्टर हटाउनुहोस्",
+  "recent.showingOne": "पछिल्ला {total} गतिविधिमध्ये {shown} देखाइएको",
+  "recent.showingMany": "पछिल्ला {total} गतिविधिमध्ये {shown} देखाइएको",
+  "action.viewed": "प्रोफाइल हेर्‍यो",
+  "action.clicked": "लिङ्क क्लिक गर्‍यो",
+  "action.saved": "सम्पर्क सेभ गर्‍यो",
+  "action.exchanged": "विवरण आदानप्रदान गर्‍यो",
+
+  /* time */
+  "ago.now": "भर्खरै",
+  "ago.minutes": "{count} मिनेट अघि",
+  "ago.hours": "{count} घण्टा अघि",
+  "ago.days": "{count} दिन अघि",
+  "date.dayMonth": "{day} {month}",
+  "date.weekdayDayMonth": "{weekday}, {day} {month}",
+  "date.dayMonthTime": "{day} {month}, {time}",
+  "hour.clock": "{period} {hour} बजे",
+  "period.lateNight": "राति",
+  "period.morning": "बिहान",
+  "period.afternoon": "दिउँसो",
+  "period.evening": "बेलुका",
+  "period.night": "राति",
+  "month.1": "जनवरी",
+  "month.2": "फेब्रुअरी",
+  "month.3": "मार्च",
+  "month.4": "अप्रिल",
+  "month.5": "मे",
+  "month.6": "जुन",
+  "month.7": "जुलाई",
+  "month.8": "अगस्ट",
+  "month.9": "सेप्टेम्बर",
+  "month.10": "अक्टोबर",
+  "month.11": "नोभेम्बर",
+  "month.12": "डिसेम्बर",
+  "weekday.0": "आइत",
+  "weekday.1": "सोम",
+  "weekday.2": "मङ्गल",
+  "weekday.3": "बुध",
+  "weekday.4": "बिही",
+  "weekday.5": "शुक्र",
+  "weekday.6": "शनि",
+}

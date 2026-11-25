@@ -18,7 +18,10 @@ function parseName(fullName) {
 
 function buildVCard(profile, username) {
   const { family, given } = parseName(profile.full_name)
-  const profileUrl = `${process.env.CLIENT_BASE_URL}/u/${username}`
+  // The /v/ address opens the same profile as /u/ and counts the visit as "Offline Card Link":
+  // the only trace an offline code can leave. Same length as /u/, so the code does not grow.
+  // Always on the site address, where public profiles live (config/surfaces.js).
+  const profileUrl = require('../config/surfaces').urlFor('site', `/v/${username}`)
 
   const lines = [
     'BEGIN:VCARD',

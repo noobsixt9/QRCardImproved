@@ -1,0 +1,46 @@
+/* Nepali text for "Open to Work" and "Request CV". Same keys as career.en.js. */
+export default {
+  /* My Profile → Details */
+  "editor.title": "काम खोज्दै छु",
+  "editor.description": "आफ्नो कार्डमा “काम खोज्दै” ब्याज र खोजेका पदहरू देखाउनुहोस् र CV कसले डाउनलोड गर्न पाउने छान्नुहोस्।",
+  "editor.toggle": "मेरो प्रोफाइलमा “काम खोज्दै छु” देखाउनुहोस्",
+  "editor.roles": "तपाईंले खोजेका पदहरू",
+  "editor.rolePlaceholder": "Product Designer",
+  "editor.addRole": "थप्नुहोस्",
+  "editor.rolesCount": "{max} मध्ये {count} पद",
+  "editor.rolesFull": "{max} वटा पद थपिसकियो। अर्को थप्न एउटा हटाउनुहोस्।",
+  "editor.rolesListAria": "तपाईंले खोजेका पदहरू",
+  "editor.removeRoleAria": "{role} हटाउनुहोस्",
+  "editor.roleTooLong": "हरेक पद {max} अक्षरभन्दा छोटो राख्नुहोस्।",
+  "editor.roleDuplicate": "त्यो पद सूचीमा पहिल्यै छ।",
+  "editor.note": "छोटो टिप्पणी",
+  "editor.notePlaceholder": "माघदेखि उपलब्ध, काठमाडौं वा रिमोट",
+  "editor.noteCount": "ऐच्छिक। {count} / {max}",
+  "editor.saved": "“काम खोज्दै छु” तपाईंको ड्राफ्टमा सेभ भयो।",
+  "editor.cvAccess": "तपाईंको CV कसले पाउने",
+  "editor.cvAccessHelp": "अनुरोध गरेपछि: तपाईंले सम्पर्कहरूमा हरेक जनालाई स्वीकृत गर्नुहुन्छ।",
+  "editor.cvMissing": "पहिले CV अपलोड गर्नुहोस्, अनि कसले पाउने छान्नुहोस्।",
+  "editor.cvPersonalNote": "Open to Work अन भएसम्म मात्र दिइन्छ।",
+
+  /* public profile */
+  "public.tag": "काम खोज्दै",
+  "public.rolesLabel": "खोजेको काम",
+  "public.downloadCv": "CV डाउनलोड गर्नुहोस्",
+  "public.requestCv": "CV माग्नुहोस्",
+  "public.requestHint": "{name}ले CV अनुरोध गरेपछि मात्र दिनुहुन्छ।",
+  "public.pending": "CV मागिएको छ",
+  "public.pendingHint": "{name}ले अझै जवाफ दिनुभएको छैन। हेर्नका लागि यही डिभाइसमा यो पेज फेरि खोल्नुहोस्।",
+  "public.denied": "{name}ले तपाईंको CV को अनुरोध स्वीकृत गर्नुभएन।",
+  "public.approvedHint": "{name}ले तपाईंको अनुरोध स्वीकृत गर्नुभयो।",
+  "public.previewOff": "प्रिभ्युमा अनुरोध पठाउन मिल्दैन।",
+  "public.dialogTitle": "CV माग्नुहोस्",
+  "public.dialogDescription": "{name}ले CV अनुरोध गरेपछि मात्र दिनुहुन्छ। आफ्नो विवरण पठाउनुहोस्, उहाँले स्वीकृत गर्न सक्नुहुन्छ।",
+  "public.contactHelp": "कसले CV माग्दै छ भनेर {name}लाई थाहा होस्।",
+  "public.messageHelp": "ऐच्छिक। तपाईं को हुनुहुन्छ वा कुन पदका लागि हो, लेख्न सक्नुहुन्छ।",
+  "public.sentBody": "{name}ले तपाईंको अनुरोध देख्नुहुनेछ। स्वीकृत भएपछि CV डाउनलोड गर्न यही डिभाइसमा यो पेज फेरि खोल्नुहोस्।",
+
+  /* Contacts → requests */
+  "inbox.kind.PHONE": "फोन नम्बर",
+  "inbox.kind.CV": "CV",
+  "inbox.approvedCv": "{name}ले अब तपाईंको CV डाउनलोड गर्न सक्नुहुन्छ",
+}

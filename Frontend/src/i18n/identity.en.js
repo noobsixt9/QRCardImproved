@@ -1,0 +1,25 @@
+/* English text for choosing a username and typing an email address (the `identity` namespace). */
+export default {
+  "username.empty": "Choose a username.",
+  "username.too_short": "A username needs at least 3 characters.",
+  "username.too_long": "A username can have at most 20 characters.",
+  "username.characters": "Use only the letters a to z, numbers and underscores.",
+  "username.underscores": "A username cannot start or end with an underscore, or have two in a row.",
+  "username.digits": "A username cannot be numbers only. Add a letter.",
+  "username.reserved": "This username is not available. Choose another.",
+  "username.taken": "This username is already taken.",
+  "username.checking": "Checking if it is free",
+  "username.available": "Available",
+  "username.unchecked": "We could not check this just now. You can still continue.",
+  "username.address": "Your public address: {address}",
+  "username.lowercase": "Usernames are always lower case.",
+  "username.permanent": "Choose carefully: a username cannot be changed later.",
+
+  "email.empty": "Enter your email address.",
+  "email.too_long": "This email address is too long.",
+  "email.non_ascii": "Email addresses with accented or non-English letters are not supported yet. Use one written in plain English letters.",
+  "email.format": "This does not look like an email address. Check it and try again.",
+  "email.local": "Check the part before the @ in your email address.",
+  "email.domain": "Check the part after the @ in your email address.",
+  "email.taken": "This email address already has an account. Log in instead.",
+}

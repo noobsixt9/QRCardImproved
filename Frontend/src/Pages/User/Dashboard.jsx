@@ -1,167 +1,90 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import Sidebar from "../../Component/User/Sidebar";
-import "../../CSS/User/Dashboard.css";
+import { AppShell } from "@/components/app/app-shell";
+import { CircleAlert } from "lucide-react";
+import { DashboardView } from "@/components/app/dashboard-view";
+import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { API_URL, getHeaders } from "../../config/api";
-import { cachedFetch, invalidate, CACHE } from "../../utils/cache";
+import { cachedFetch, CACHE } from "../../utils/cache";
+import { analyticsApi, profileSaasApi } from "@/services/saasApi";
+import { dueFollowUps } from "@/components/app/alerts/follow-ups";
+import { useContacts } from "@/data/store";
+import { useShellText } from "@/i18n/use-shell-text";
 
 const Dashboard = () => {
   const navigate = useNavigate();
-  const [currentUser, setCurrentUser]   = useState(null);
-  const [profileScore, setProfileScore] = useState(0);
-  const [qrCount, setQrCount]           = useState(0);
-  const [scanCount, setScanCount]       = useState(0);
-  const [ordersCount, setOrdersCount]   = useState(0);
-  const [loading, setLoading]           = useState(true);
+  const { t } = useShellText();
+  const [range, setRange] = useState(30);
+  const [data, setData] = useState({ user: null, profile: null, qr: null, orders: [], analytics: null });
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  // Fetched on its own so a missing endpoint never holds up or breaks the dashboard.
+  const [printedCard, setPrintedCard] = useState(null);
+  const [contacts] = useContacts();
+  const [now] = useState(() => Date.now());
+  const followUps = useMemo(() => dueFollowUps(contacts, now), [contacts, now]);
 
   useEffect(() => {
-    async function fetchDashboardData() {
+    let cancelled = false;
+
+    async function load() {
+      if (!localStorage.getItem("token")) { navigate("/login", { replace: true }); return; }
       try {
-        setLoading(true);
-        const token = localStorage.getItem("token");
-        if (!token) { navigate("/login", { replace: true }); return; }
-
         const headers = getHeaders();
-
-        const [user, profile, qrData, orders] = await Promise.all([
-          cachedFetch(CACHE.ME,      `${API_URL}/auth/me`,     { headers }),
-          cachedFetch(CACHE.PROFILE, `${API_URL}/profile`,     { headers }),
-          cachedFetch(CACHE.QR,      `${API_URL}/qr`,          { headers }),
-          cachedFetch(CACHE.ORDERS,  `${API_URL}/orders`,      { headers }),
+        const [user, profile, qr, orders, analytics] = await Promise.all([
+          cachedFetch(CACHE.ME,      `${API_URL}/auth/me`, { headers }),
+          cachedFetch(CACHE.PROFILE, `${API_URL}/profile`, { headers }),
+          cachedFetch(CACHE.QR,      `${API_URL}/qr`,      { headers }),
+          cachedFetch(CACHE.ORDERS,  `${API_URL}/orders`,  { headers }),
+          analyticsApi.get(30).catch(() => null),
         ]);
-
-        if (user)    setCurrentUser(user);
-        if (profile) setProfileScore((profile?.profile || profile)?.completeness_score || 0);
-
-        if (qrData) {
-          // /qr returns { online: {...}, offline: {...} } — an object, not an array
-          const count = (qrData.online ? 1 : 0) + (qrData.offline ? 1 : 0);
-          setQrCount(count);
-          // scan_count is only tracked on online QR
-          setScanCount(qrData.online?.scan_count || 0);
-        }
-
-        if (orders) {
-          // /orders returns { orders: [...], meta: {...} }
-          const list = Array.isArray(orders) ? orders : (orders?.orders || []);
-          setOrdersCount(list.length);
-        }
+        if (cancelled) return;
+        setData({
+          user,
+          profile: profile?.profile || profile,
+          qr,
+          orders: Array.isArray(orders) ? orders : orders?.orders || [],
+          analytics,
+        });
       } catch (error) {
         console.error("Dashboard fetch error:", error.message);
+        if (!cancelled) setFailed(true);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     }
 
-    fetchDashboardData();
+    load();
+    if (localStorage.getItem("token")) {
+      profileSaasApi.printedCard().then((card) => { if (!cancelled) setPrintedCard(card); }).catch(() => {});
+    }
+    return () => { cancelled = true; };
   }, [navigate]);
 
-  const username = currentUser?.username || "Loading...";
+  const handleRangeChange = (nextRange) => {
+    setRange(nextRange);
+    analyticsApi.get(nextRange).then((analytics) => {
+      setData((prev) => ({ ...prev, analytics }));
+    }).catch(() => {});
+  };
 
   return (
-    <div className="dashboard-page">
-      <Sidebar />
-
-      <main className="dashboard-main">
-        <div className="dashboard-header">
-          <div>
-            <h1>Dashboard</h1>
-            <p>Manage your digital profile, QR codes, card design, and orders.</p>
-          </div>
-        </div>
-
-        {loading ? (
-          <div className="dashboard-loading">
-            <div className="spinner" />
-            <p>Loading your dashboard…</p>
-          </div>
-        ) : (
-          <>
-            <section className="dashboard-stats">
-              <div className="dashboard-stat-card" onClick={() => navigate("/digital-profile")} style={{ cursor: "pointer" }}>
-                <p>Profile Score</p>
-                <h2>{profileScore}%</h2>
-                <span className={profileScore >= 80 ? "green-text" : "orange-text"}>
-                  {profileScore >= 80 ? "Excellent Profile" : "Improve Profile"}
-                </span>
-              </div>
-
-              <div className="dashboard-stat-card" onClick={() => navigate("/qr-codes")} style={{ cursor: "pointer" }}>
-                <p>QR Codes</p>
-                <h2>{qrCount}</h2>
-                <span>Online + VCard</span>
-              </div>
-
-              <div className="dashboard-stat-card" onClick={() => navigate("/qr-codes")} style={{ cursor: "pointer" }}>
-                <p>Total Scans</p>
-                <h2>{scanCount}</h2>
-                <span className="blue-text">Profile views</span>
-              </div>
-
-              <div className="dashboard-stat-card" onClick={() => navigate("/orders")} style={{ cursor: "pointer" }}>
-                <p>Orders</p>
-                <h2>{ordersCount}</h2>
-                <span className="blue-text">My print orders</span>
-              </div>
-
-              <div className="dashboard-stat-card" onClick={() => navigate("/digital-profile")} style={{ cursor: "pointer" }}>
-                <p>AI Suggestions</p>
-                <h2>{profileScore < 100 ? 1 : 0}</h2>
-                <span className="purple-text">Improve Profile</span>
-              </div>
-            </section>
-
-            <h2 className="quick-title">Quick Actions</h2>
-
-            <section className="dashboard-actions">
-              <div className="dashboard-action-card">
-                <h3>Edit Digital Profile</h3>
-                <p>Update your personal, contact, and social media details.</p>
-                <button type="button" className="action-btn" onClick={() => navigate("/digital-profile")}>Edit Profile</button>
-              </div>
-
-              <div className="dashboard-action-card">
-                <h3>Generate QR Card</h3>
-                <p>Create online profile QR or offline vCard QR.</p>
-                <button type="button" className="action-btn" onClick={() => navigate("/qr-codes")}>Generate QR</button>
-              </div>
-
-              <div className="dashboard-action-card">
-                <h3>AI Bio Generator</h3>
-                <p>Generate a professional bio from your profile.</p>
-                <button type="button" className="action-btn" onClick={() => navigate("/digital-profile")}>Generate Bio</button>
-              </div>
-
-              <div className="dashboard-action-card">
-                <h3>Design Visiting Card</h3>
-                <p>Choose template, QR type, and preview your card.</p>
-                <button type="button" className="action-btn" onClick={() => navigate("/card-design")}>Design Card</button>
-              </div>
-
-              <div className="dashboard-action-card">
-                <h3>Place Print Order</h3>
-                <p>Order printed visiting cards from your selected design.</p>
-                <button type="button" className="action-btn" onClick={() => navigate("/printing-order")}>Place Order</button>
-              </div>
-
-              <div className="dashboard-action-card">
-                <h3>View Public Profile</h3>
-                <p>Preview how others see your profile after scanning QR.</p>
-                <button
-                  type="button"
-                  className="action-btn"
-                  onClick={() => {
-                    if (currentUser?.username) window.open(`/u/${currentUser.username}`, "_blank");
-                  }}
-                >
-                  View Profile
-                </button>
-              </div>
-            </section>
-          </>
+    <AppShell title={t("nav.dashboard")}>
+      <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
+        {failed && (
+          <Alert variant="destructive">
+            <CircleAlert aria-hidden="true" />
+            <AlertTitle>{t("dashboard.loadFailedTitle")}</AlertTitle>
+            <AlertDescription>{t("dashboard.loadFailedBody")}</AlertDescription>
+            <AlertAction>
+              <Button variant="outline" size="sm" onClick={() => window.location.reload()}>{t("dashboard.reload")}</Button>
+            </AlertAction>
+          </Alert>
         )}
-      </main>
-    </div>
+        <DashboardView {...data} range={range} onRangeChange={handleRangeChange} live loading={loading} printedCard={printedCard} followUps={followUps} />
+      </div>
+    </AppShell>
   );
 };
 
