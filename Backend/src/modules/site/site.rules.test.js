@@ -120,17 +120,7 @@ test('Reply-To: only when the contact is one plain email address', () => {
 
 test('sendEmail hands the provider a Reply-To only when it is one plain address', async () => {
   const mailer = require('../../config/mailer')
-  const before = {
-    key: process.env.RESEND_API_KEY,
-    redirect: process.env.EMAIL_REDIRECT_TO,
-    smtpHost: process.env.SMTP_HOST,
-    smtpUser: process.env.SMTP_USER,
-    smtpPass: process.env.SMTP_PASS,
-  }
-  // Force the Resend path: SMTP wins when configured (config/mailer.js).
-  delete process.env.SMTP_HOST
-  delete process.env.SMTP_USER
-  delete process.env.SMTP_PASS
+  const before = { key: process.env.RESEND_API_KEY, redirect: process.env.EMAIL_REDIRECT_TO }
   process.env.RESEND_API_KEY = 're_test_not_a_real_key'
   process.env.EMAIL_REDIRECT_TO = ''
   const sent = []
@@ -147,10 +137,6 @@ test('sendEmail hands the provider a Reply-To only when it is one plain address'
     process.env.RESEND_API_KEY = before.key ?? ''
     if (before.redirect === undefined) delete process.env.EMAIL_REDIRECT_TO
     else process.env.EMAIL_REDIRECT_TO = before.redirect
-    for (const [name, value] of [['SMTP_HOST', before.smtpHost], ['SMTP_USER', before.smtpUser], ['SMTP_PASS', before.smtpPass]]) {
-      if (value === undefined) delete process.env[name]
-      else process.env[name] = value
-    }
   }
   assert.equal(sent.length, 4)
   assert.equal(sent[0].replyTo, 'sita@example.com')

@@ -34,11 +34,9 @@ function paymentMethods() {
 
 /** How mail leaves the server, without the key or any address. */
 function mailStatus() {
-  const mailer = require('../../config/mailer')
-  const configured = mailer.isEmailConfigured()
+  const configured = Boolean(String(process.env.RESEND_API_KEY || '').trim())
   return {
-    // SMTP wins when both are set (config/mailer.js).
-    provider: mailer.smtpConfigured() ? 'SMTP' : 'Resend',
+    provider: 'Resend',
     configured,
     sender_set: Boolean(String(process.env.EMAIL_FROM || '').trim()),
     // Outside production every message can be sent to one test inbox instead of its real reader.

@@ -240,7 +240,7 @@ async function inviterName(userId) {
   return String(user?.profile?.full_name || '').trim() || user?.username || 'The team owner'
 }
 
-const inviteEmailConfigured = (req) => require('../../config/mailer').isEmailConfigured() && Boolean(clientBaseUrl(req))
+const inviteEmailConfigured = (req) => Boolean(process.env.RESEND_API_KEY) && Boolean(clientBaseUrl(req))
 
 /**
  * Emails one invitation. Never throws. Without a mail service the link is written to the

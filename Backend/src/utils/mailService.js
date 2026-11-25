@@ -1,4 +1,4 @@
-const { sendMail, isEmailConfigured } = require('../config/mailer')
+const { getResend } = require('../config/mailer')
 const { orderReceiptEmail, vendorOrderEmail, vendorOrderWithdrawnEmail, signupOtpEmail, signupConfirmEmail, passwordResetEmail, emailSubject } = require('./emailTemplates')
 const { languageOf, currentRequestLanguage } = require('./language')
 
@@ -38,7 +38,8 @@ function cleanReplyTo(value) {
 }
 
 async function sendEmail({ to, subject, html, attachments, replyTo }) {
-  if (!isEmailConfigured()) {
+  const resend = getResend()
+  if (!resend) {
     return { sent: false, reason: 'not_configured' }
   }
 
@@ -58,7 +59,7 @@ async function sendEmail({ to, subject, html, attachments, replyTo }) {
   // Never honoured in production, so a stray value there cannot swallow customers' mail.
   const redirectTo = process.env.NODE_ENV !== 'production' ? (process.env.EMAIL_REDIRECT_TO || '').trim() : ''
 
-  return sendMail({
+  const result = await resend.emails.send({
     from: process.env.EMAIL_FROM || 'noreply@qrcard.com',
     to: redirectTo || recipients,
     subject: redirectTo ? cleanSubject(`[to ${recipients.join(', ')}] ${subjectLine}`) : subjectLine,
@@ -67,6 +68,13 @@ async function sendEmail({ to, subject, html, attachments, replyTo }) {
     // Only ever one validated address (cleanReplyTo); left out otherwise.
     ...(replyAddress ? { replyTo: replyAddress } : {}),
   })
+
+  if (result.error) {
+    console.error('Resend send failed:', result.error.message)
+    return { sent: false, reason: result.error.message }
+  }
+
+  return { sent: true, id: result.data?.id }
 }
 
 /** To the customer, in the language stored on their account (`lang` overrides it). */
