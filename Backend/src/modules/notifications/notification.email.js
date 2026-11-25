@@ -2,7 +2,7 @@
  * The email side of a notification. Nothing here throws: a failed or skipped email is
  * logged and the in-app notification stays as it is.
  *
- * An email goes out only when the site can send email (RESEND_API_KEY) and the owner has
+ * An email goes out only when the site can send email (SMTP or RESEND_API_KEY) and the owner has
  * that kind switched on (Profile.notification_prefs). With NOTIFY_EMAIL_DRY_RUN=1 the
  * email is built and logged but not sent, which is how it is checked locally.
  */
@@ -13,7 +13,7 @@ const { PREF_KEY, readPrefs, clean, textIn } = require('./notification.content')
 const { languageOf } = require('../../utils/language')
 const { shortDay } = require('./notification.time')
 
-const emailConfigured = () => Boolean(process.env.RESEND_API_KEY)
+const emailConfigured = () => require('../../config/mailer').isEmailConfigured()
 const dryRun = () => process.env.NOTIFY_EMAIL_DRY_RUN === '1'
 
 // Where the buttons in these emails lead: every one opens a page of the signed-in user area

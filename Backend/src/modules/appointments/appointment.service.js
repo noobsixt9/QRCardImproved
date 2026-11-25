@@ -68,7 +68,7 @@ async function emailVisitor(appointment, kind, owner) {
   try {
     if (!appointment.email) return { sent: false, reason: 'no_email' }
     const dryRun = process.env.NOTIFY_EMAIL_DRY_RUN === '1'
-    if (!process.env.RESEND_API_KEY && !dryRun) return { sent: false, reason: 'not_configured' }
+    if (!require('../../config/mailer').isEmailConfigured() && !dryRun) return { sent: false, reason: 'not_configured' }
 
     const base = siteUrl()
     const email = templates.appointmentVisitorEmail({

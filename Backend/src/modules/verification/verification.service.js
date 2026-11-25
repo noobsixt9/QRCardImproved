@@ -194,7 +194,7 @@ async function getState(userId) {
   const rows = await prisma.emailVerification.findMany({ where: { user_id: userId }, orderBy: { created_at: 'desc' } })
   const now = new Date()
 
-  const state = { email_configured: Boolean(process.env.RESEND_API_KEY), code_ttl_minutes: rules.CODE_TTL_MINUTES }
+  const state = { email_configured: require('../../config/mailer').isEmailConfigured(), code_ttl_minutes: rules.CODE_TTL_MINUTES }
   for (const kind of rules.KINDS) {
     const badge = rules.readBadge(profile.verification, kind)
     const pending = rows.find((row) => row.kind === kind)
