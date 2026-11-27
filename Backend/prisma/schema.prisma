@@ -129,6 +129,7 @@ model User {
   @@index([plan_id])
 
   @@index([email])
+  @@index([email_key])
   @@index([phone])
   @@index([username])
 }

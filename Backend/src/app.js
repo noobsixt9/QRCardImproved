@@ -3,6 +3,7 @@ require("dotenv").config();
 const express = require("express");
 const cors = require("cors");
 const helmet = require("helmet");
+const compression = require("compression");
 const morgan = require("morgan");
 const path = require("path");
 const notFound = require("./middleware/notFound");
@@ -46,6 +47,11 @@ const trustProxy = process.env.TRUST_PROXY ?? (process.env.NODE_ENV === "product
 app.set("trust proxy", /^\d+$/.test(trustProxy) ? Number(trustProxy) : trustProxy);
 
 app.use(helmet());
+// gzip/brotli for every response above ~1 KB (JSON API answers, the served frontend, SVG/JSON
+// uploads). Responses are keyed by Bearer token, not cookies, and carry no attacker-reflected
+// secret, so BREACH does not apply. A handler may opt out with res.setHeader("Content-Encoding"…)
+// or by not exceeding the threshold.
+app.use(compression());
 app.use(
   cors({
     origin(origin, callback) {
@@ -114,6 +120,10 @@ app.use(
   express.static(path.join(__dirname, "../uploads"), {
     dotfiles: "ignore",
     index: false,
+    // Every stored file has a unique name (storageService: random bytes, or user-time-random),
+    // so a name never points at new bytes: it may be cached hard and forever.
+    maxAge: "1y",
+    immutable: true,
     // The type comes from the extension the server itself chose when storing the file.
     setHeaders: (res, filePath) => {
       const type = UPLOAD_TYPES[path.extname(filePath).slice(1).toLowerCase()];
