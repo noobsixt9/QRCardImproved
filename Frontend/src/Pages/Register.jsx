@@ -11,6 +11,7 @@ import { RECAPTCHA_INVISIBLE } from "../config/recaptcha";
 import { AuthLayout, CaptchaRow, FormMessage, GoogleButton } from "@/components/app/auth-layout";
 import { AuthMethodSwitch } from "@/components/app/auth/auth-method-switch";
 import { PhoneRegisterForm } from "@/components/app/auth/phone-register-form";
+import { TwoStepSignIn } from "@/components/app/auth/two-step-sign-in";
 import { usePhoneText } from "@/i18n/use-phone-text";
 import { useIdentityText } from "@/i18n/use-identity-text";
 import { useAuthText } from "@/i18n/use-auth-text";
@@ -58,6 +59,8 @@ const Register = () => {
   }));
   const [error,   setError]   = useState("");
   const [fieldErrors, setFieldErrors] = useState({});
+  // A two-step code challenge, kept in memory only (an existing account signing in with Google).
+  const [challenge, setChallenge] = useState("");
   const [capsLock, setCapsLock] = useState(false);
   const [focused, setFocused] = useState("");
   const [loading, setLoading] = useState(false);
@@ -198,14 +201,13 @@ const Register = () => {
       });
       const result = await response.json();
       if (!response.ok) throw new Error(authErrorText(result, t, t("register.error.google")));
+      // Google signs an existing account in, and one with two-step sign-in turned on owes its
+      // code first: the server answers with a challenge, not a session, so show the same code
+      // prompt the Login page does instead of failing with "Invalid response from server".
+      if (result.data?.two_step_required) { setChallenge(result.data.challenge); return; }
       const { token, user } = result.data || {};
       if (token && user) {
-        clearReferral();
-        storeSession({ token, user, role: user.role?.toLowerCase() });
-        // Google answers the same way for a new account and an existing one. The server says
-        // whether this account still owes the plan chooser an answer; a remembered destination
-        // (a team invitation opened before signing up) is kept for after it.
-        navigate(user.role === "ADMIN" ? homePath(user.role) : finishSignIn({ user, home: "/dashboard" }), { replace: true });
+        completeSignIn({ token, user });
       } else {
         throw new Error(t("server.badResponse"));
       }
@@ -214,8 +216,33 @@ const Register = () => {
     }
   };
 
+  // Google answers the same way for a new account and an existing one. The server says whether
+  // this account still owes the plan chooser an answer; a remembered destination (a team
+  // invitation opened before signing up) is kept for after it.
+  const completeSignIn = ({ token, user }) => {
+    if (!token || !user) return;
+    clearReferral();
+    storeSession({ token, user, role: user.role?.toLowerCase() });
+    navigate(user.role === "ADMIN" ? homePath(user.role) : finishSignIn({ user, home: "/dashboard" }), { replace: true });
+  };
+  const leaveTwoStep = (message) => { setChallenge(""); setError(message || ""); };
+
   const strength = passwordStrength(formData.password);
   const invalid = (name) => (fieldErrors[name] ? true : undefined);
+
+  if (challenge) {
+    return (
+      <AuthLayout
+        stage={{ heading: t("register.stageHeading"), body: t("register.stageBody") }}
+        title={t("login.title")}
+        description={t("login.twoStepDescription")}
+        textProps={containerProps()}
+        headerActions={<LanguageSwitch />}
+      >
+        <TwoStepSignIn challenge={challenge} onSignedIn={completeSignIn} onBack={leaveTwoStep} />
+      </AuthLayout>
+    );
+  }
 
   return (
     <AuthLayout
