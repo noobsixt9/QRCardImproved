@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { useConfirmText } from "@/i18n/use-confirm-text";
-import { forgetSignupEmail } from "@/lib/after-signup";
+import { forgetSignupEmail, peekSignupName } from "@/lib/after-signup";
 import { confirmProblem, readConfirmParams, withoutConfirmParams } from "@/lib/confirm-link";
 import { readToken } from "@/lib/session";
 import { signupApi } from "@/services/saasApi";
@@ -118,7 +118,7 @@ const ConfirmAccount = () => {
         steps,
         current: 1,
         stepLabel: t("steps.label", { current: 2, total: steps.length }),
-        card: { name: "", username: pending?.username || "", email: pending?.email || "", phone: "" },
+        card: { name: peekSignupName(pending?.email || ""), username: pending?.username || "", email: pending?.email || "", phone: "" },
       }}
       title={t(titles[view])}
       description={descriptions[view] ? <span className="[overflow-wrap:anywhere]">{t(descriptions[view], { username: pending?.username || "" })}</span> : undefined}
