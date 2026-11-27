@@ -969,22 +969,22 @@ export function Testimonials() {
 
 /*
  * The plans come from the Plans module (an admin edits them at /admin-plans) through
- * usePricingPlans; if they cannot be loaded, the six built-in plans in pricing-plans.js are
- * shown instead, so this section is never empty. Account plans and products are on the
+ * usePricingPlans. Account plans and products are on the
  * Individuals tab, team tiers on the Teams & Business tab.
  */
 export function Pricing() {
   const cta = useCta()
   const { t, isNepali } = useLandingText()
-  const { plans: all, config, loading } = usePricingPlans()
+  const { plans: all, config, loading, source, retry } = usePricingPlans()
   const [chosen, setChosen] = useState("individuals")
   const [billing, setBilling] = useState("monthly")
 
   // A tab with nothing on it is not offered, and cannot stay selected.
-  const audiences = loading ? ["individuals"] : audiencesOf(all)
+  const unavailable = !loading && source !== "live"
+  const audiences = loading || unavailable ? ["individuals"] : audiencesOf(all)
   const audience = audiences.includes(chosen) ? chosen : audiences[0] || "individuals"
   const teams = audience === "teams"
-  const plans = loading ? [] : plansFor(all, audience)
+  const plans = loading || unavailable ? [] : plansFor(all, audience)
   const annualOffered = hasAnnualToggle(plans)
   const annual = annualOffered && billing === "annual"
   const saving = annualSaving(plans)
@@ -1024,6 +1024,16 @@ export function Pricing() {
         <div className="mt-8 grid gap-4 sm:mt-10 lg:grid-cols-3" role="status" aria-label={t("pricing.loading")}>
           {[0, 1, 2].map((i) => <PricingCardSkeleton key={i} />)}
         </div>
+      ) : unavailable ? (
+        <Card className="mx-auto mt-8 max-w-xl text-center sm:mt-10" role="status">
+          <CardHeader>
+            <CardTitle>{t("pricing.unavailable.title")}</CardTitle>
+            <CardDescription>{t("pricing.unavailable.body")}</CardDescription>
+          </CardHeader>
+          <CardFooter className="justify-center">
+            <Button variant="outline" onClick={retry}>{t("pricing.unavailable.retry")}</Button>
+          </CardFooter>
+        </Card>
       ) : (
         <div className="mt-8 grid gap-4 sm:mt-10 lg:grid-cols-3">
           {plans.map((plan, i) => (
@@ -1034,13 +1044,13 @@ export function Pricing() {
         </div>
       )}
       {/* Closed until asked for; account plans only (printed cards and team tiers are not columns). */}
-      {!loading && <PricingCompare plans={all} config={config} audience={audience} t={t} />}
-      <Reveal delay={0.2}>
+      {!loading && !unavailable && <PricingCompare plans={all} config={config} audience={audience} t={t} />}
+      {!unavailable && <Reveal delay={0.2}>
         <p className="mt-8 text-center text-sm text-pretty text-muted-foreground">
           {t("pricing.note.currency")}
           {anyComingSoon(plans) && ` ${teams ? t("pricing.note.soon.teams") : t("pricing.note.soon.individuals")}`}
         </p>
-      </Reveal>
+      </Reveal>}
     </Section>
   )
 }

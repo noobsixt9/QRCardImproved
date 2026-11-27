@@ -42,6 +42,7 @@ export function AuthLayout({ title, description, children, footer, stage, textPr
   return (
     <MotionConfig reducedMotion="user">
       <div className="grid min-h-svh bg-background font-sans text-foreground antialiased selection:bg-signal selection:text-signal-foreground lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
+        <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-md focus:bg-background focus:px-4 focus:py-2 focus:text-foreground focus:ring-2 focus:ring-signal">{t("layout.skipMain")}</a>
         {/* Form */}
         <div className="flex min-w-0 flex-col">
           <header className="flex items-center justify-between px-4 py-4 sm:px-6">
@@ -59,7 +60,7 @@ export function AuthLayout({ title, description, children, footer, stage, textPr
             </div>
           </header>
 
-          <main className="flex flex-1 items-center justify-center px-6 pt-4 pb-10">
+          <main id="main-content" tabIndex={-1} className="flex flex-1 items-center justify-center px-6 pt-4 pb-10">
             <motion.div
               className="flex w-full max-w-sm flex-col gap-8"
               initial={{ opacity: 0, y: 16 }}
@@ -291,7 +292,40 @@ export function OrDivider() {
 }
 
 /** Google's sign-in button, matched to the current theme and the form's width. */
-export function GoogleButton({ onSuccess, onError }) {
+export function GoogleButton(props) {
+  if (import.meta.env.DEV && window.location.hostname === "app.localhost") {
+    return <LocalGoogleButton {...props} />
+  }
+  return <GoogleIdentityButton {...props} />
+}
+
+function LocalGoogleButton({ onSuccess, onError }) {
+  const { t } = useAuthText()
+  const popup = useRef(null)
+  const origin = new URL(window.location.origin)
+  origin.hostname = "localhost"
+  const site = origin.origin
+
+  useEffect(() => {
+    const receive = (event) => {
+      if (!popup.current || event.origin !== site || event.source !== popup.current || event.data?.type !== "qrcard-local-google") return
+      popup.current = null
+      if (typeof event.data.credential === "string") onSuccess({ credential: event.data.credential })
+      else onError()
+    }
+    window.addEventListener("message", receive)
+    return () => window.removeEventListener("message", receive)
+  }, [site, onSuccess, onError])
+
+  const open = () => {
+    if (popup.current && !popup.current.closed) return popup.current.focus()
+    popup.current = window.open(site + "/local-google", "_blank", "popup,width=480,height=600")
+    if (!popup.current) onError()
+  }
+  return <Button type="button" variant="outline" className="min-h-11 rounded-full" onClick={open}>{t("login.googleContinue")}</Button>
+}
+
+function GoogleIdentityButton({ onSuccess, onError }) {
   const { theme } = useTheme()
   // Google draws its own label ("Continue with Google"): in the page's language.
   const { lang } = useAuthText()

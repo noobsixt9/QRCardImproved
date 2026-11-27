@@ -139,7 +139,7 @@ test("the daily CSV has one row per day, revenue in rupees, and is safe to open 
   ]
   const csv = toCsv(DAILY_COLUMNS, dailyRows(series))
   assert.deepEqual(csv.split("\r\n"), [
-    "Date,Visits,Unique Visitors,Link Clicks,Contacts Saved,Sign-ups,Orders,Revenue (Rs.)",
+    "Date,Visits,Estimated Unique Visitors,Link Clicks,Contacts Saved,Sign-ups,Orders,Revenue (Rs.)",
     "2026-10-01,3,2,1,0,1,1,1500.50",
     "2026-10-02,0,0,0,0,0,0,0.00",
   ])

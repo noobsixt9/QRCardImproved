@@ -187,6 +187,18 @@ export const profileSaasApi = {
       .catch(() => {}),
   /** Split mode: a one-use marker for the signed-in owner's "View My Profile" link. */
   ownerMarker: () => request("/profile/owner-marker", { method: "POST" }),
+  /** The first-run "Get started" guide: { dismissed?: boolean, steps?: { shared?: boolean } }. */
+  saveOnboarding: (patch) => request("/profile/onboarding", { method: "PUT", body: patch }),
+}
+
+/** The two codes, and the account-wide style they are drawn with. */
+export const qrApi = {
+  /** The saved QR style, or the default when none is set. */
+  getDesign: () => request("/qr/design"),
+  /** Saves the QR style; the server cleans it to a safe subset and returns the result. */
+  saveDesign: (design) => request("/qr/design", { method: "PUT", body: design }),
+  /** Stores a centre-logo image and answers with { url }. */
+  uploadLogo: (file) => upload("/qr/design/logo", file),
 }
 
 /** Print order prices, always worked out by the server. Amounts are in paisa. */

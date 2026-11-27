@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react"
-import { DELIVERY_CITIES, OTHER } from "@/components/app/print/delivery"
 import { reorderApi } from "@/services/saasApi"
 
 /* Repeating an earlier order: loading what the server kept of it and turning that into the checkout's starting values. */
@@ -40,7 +39,6 @@ export function reorderInitial(template) {
   const nfc = String(template.product_type || "").startsWith("NFC_")
   const quantity = Number(template.quantity) || 0
   const delivery = template.delivery || {}
-  const listedCity = DELIVERY_CITIES.includes(delivery.city)
   return {
     productFormat: nfc ? "NFC_HYBRID" : "PAPER_PACK",
     nfcMaterial: nfc ? template.product_type : "NFC_PVC",
@@ -53,8 +51,7 @@ export function reorderInitial(template) {
     deliveryAddress: delivery.address || "",
     orderNotes: delivery.notes || "",
     zone: delivery.zone || "",
-    cityChoice: delivery.city ? (listedCity ? delivery.city : OTHER) : "",
-    cityOther: delivery.city && !listedCity ? delivery.city : "",
+    city: delivery.city || "",
     landmark: delivery.landmark || "",
     company: delivery.company || "",
     pan: /^\d{9}$/.test(delivery.pan || "") ? delivery.pan : "",

@@ -414,19 +414,6 @@ test('identity: usernames and email addresses', { skip: !enabled && 'set RUN_DB_
     googleAnswer = null
   })
 
-  await t.test('Firebase sync: the provider\'s spelling is canonicalised, and a second sign-in joins the same account', async () => {
-    const made = await authService.syncUser({ uid: `uid-a-${tag}`, email: `Sync.${tag}@${DOMAIN.toUpperCase()}`, email_verified: true, name: 'Sync' }, { username: name('sync') })
-    assert.equal(made.is_new, true)
-    assert.equal(made.user.email, `sync.${tag}@${DOMAIN}`)
-    await prisma.user.update({ where: { id: made.user.id }, data: { firebase_uid: null } })
-    const joined = await authService.syncUser({ uid: `uid-b-${tag}`, email: `SYNC.${tag}@${DOMAIN}`, email_verified: true }, { username: name('syncb') })
-    assert.equal(joined.linked, true)
-    assert.equal(joined.user.id, made.user.id)
-    await assert.rejects(authService.syncUser({ uid: `uid-c-${tag}`, email: `sync.${tag}@${DOMAIN}`, email_verified: false }, { username: name('syncc') }), { code: 'EMAIL_UNVERIFIED' })
-    await assert.rejects(authService.syncUser({ uid: `uid-d-${tag}`, email: `fresh.${tag}@${DOMAIN}`, email_verified: true }, { username: name('SYNC') }), { status: 409 })
-    assert.equal(await prisma.user.count({ where: { email: `fresh.${tag}@${DOMAIN}` } }), 0)
-  })
-
   await t.test('generated usernames are valid, lower-case, never reserved and never someone\'s', async () => {
     const identity = require('../../utils/identity')
     for (const from of ['Admin', 'Support', 'QRCard Official', 'सीता', '12345', 'A', '', `First ${tag}`, 'Ram  Bahadur--Thapa!!', 'x'.repeat(60)]) {

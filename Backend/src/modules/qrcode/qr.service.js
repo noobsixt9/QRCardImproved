@@ -2,6 +2,8 @@ const prisma = require('../../config/db')
 const { buildVCard } = require('../../utils/vcard')
 const { qrDataUrl } = require('../../utils/qrImage')
 const { urlFor } = require('../../config/surfaces')
+const { deleteFile } = require('../../utils/storageService')
+const { DEFAULT_DESIGN, normalizeDesign } = require('./qr.design')
 
 /**
  * What the online code holds: the short scan address. The site opens the profile from
@@ -90,9 +92,13 @@ async function getUserQRCodes(userId) {
 
   return {
     profile_updated_at: profile?.updated_at || null,
+    // The shared style both codes are drawn with in the browser (qr.design.js).
+    design: normalizeDesign(profile?.qr_design, userId),
     // More than zero: this account was shared before the scan address existed, so codes
     // printed back then are still out there and count as a shared link.
     legacy_visits: legacyVisits,
+    // The "your online code was updated" notice is shown to legacy accounts until dismissed.
+    notice_dismissed: Boolean(profile?.onboarding?.qr_notice_dismissed),
     online: online
       ? {
           qr_data_url: online.qr_data_url,
@@ -111,6 +117,36 @@ async function getUserQRCodes(userId) {
         }
       : null,
   }
+}
+
+/** The account's saved QR style, or the default when none has been set. */
+async function getDesign(userId) {
+  const profile = await prisma.profile.findUnique({ where: { user_id: userId }, select: { qr_design: true } })
+  return normalizeDesign(profile?.qr_design, userId)
+}
+
+/**
+ * Saves the QR style. The design is cleaned to a safe subset (qr.design.js) first. When the
+ * logo changes, the old uploaded file is removed so unused logos do not pile up in storage.
+ */
+async function saveDesign(userId, input) {
+  const existing = await prisma.profile.findUnique({ where: { user_id: userId }, select: { qr_design: true } })
+  if (!existing) {
+    const err = new Error('Profile not found')
+    err.status = 404
+    throw err
+  }
+
+  const previousLogo = normalizeDesign(existing.qr_design, userId).logo_url
+  const design = normalizeDesign(input, userId)
+
+  await prisma.profile.update({ where: { user_id: userId }, data: { qr_design: design } })
+
+  if (previousLogo && previousLogo !== design.logo_url) {
+    await deleteFile(previousLogo).catch(() => {})
+  }
+
+  return design
 }
 
 async function deleteQR(userId, type) {
@@ -137,5 +173,7 @@ module.exports = {
   generateOfflineQR,
   refreshOnlineQR,
   getUserQRCodes,
+  getDesign,
+  saveDesign,
   deleteQR,
 }

@@ -174,7 +174,7 @@ export function windowOf(data) {
 export const DAILY_COLUMNS = [
   { key: "date", label: "Date" },
   { key: "scans", label: "Visits" },
-  { key: "unique", label: "Unique Visitors" },
+  { key: "unique", label: "Estimated Unique Visitors" },
   { key: "clicks", label: "Link Clicks" },
   { key: "saves", label: "Contacts Saved" },
   { key: "signups", label: "Sign-ups" },

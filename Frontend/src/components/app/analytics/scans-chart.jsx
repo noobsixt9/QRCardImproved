@@ -7,7 +7,7 @@ const CONFIG = {
   // english-ok: defaults for the admin pages; customer pages pass `labels`
   scans: { label: "Visits", color: "var(--chart-1)" },
   // english-ok: defaults for the admin pages; customer pages pass `labels`
-  unique: { label: "Unique Visitors", color: "var(--chart-2)" },
+  unique: { label: "Estimated Unique Visitors", color: "var(--chart-2)" },
 }
 
 /**

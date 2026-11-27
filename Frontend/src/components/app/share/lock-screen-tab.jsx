@@ -7,17 +7,18 @@ import { Button } from "@/components/ui/button"
 import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Spinner } from "@/components/ui/spinner"
 import { useShareText } from "@/i18n/use-share-text"
+import { StyledQr } from "./styled-qr"
 import { downloadCanvas, renderLockScreenImage } from "./share-images"
 
 /** A phone wallpaper with the person's QR, to download and set as a lock screen. */
-export function LockScreenTab({ person }) {
+export function LockScreenTab({ person, design = null }) {
   const [busy, setBusy] = useState(false)
   const { t } = useShareText()
 
   const download = async () => {
     setBusy(true)
     try {
-      const canvas = await renderLockScreenImage(person)
+      const canvas = await renderLockScreenImage(person, design)
       downloadCanvas(canvas, `qrcard-lock-screen-${person.handle}.png`)
       toast.success(t("lock.toast.downloaded"), { description: t("lock.toast.downloadedHint") })
     } catch {
@@ -54,7 +55,11 @@ export function LockScreenTab({ person }) {
             {person.tagline && <p className="text-xs text-emerald-100/70">{person.tagline}</p>}
           </div>
           <div className="w-44 rounded-2xl bg-white p-3 text-zinc-950 shadow-inner">
-            <QrMatrix value={person.scanUrl} className="w-full" />
+            {design ? (
+              <StyledQr design={design} value={person.scanUrl} size={200} className="[&_canvas]:aspect-square [&_canvas]:h-auto [&_canvas]:w-full [&_svg]:aspect-square [&_svg]:h-auto [&_svg]:w-full aspect-square w-full" />
+            ) : (
+              <QrMatrix value={person.scanUrl} className="w-full" />
+            )}
           </div>
           <p className="max-w-full font-mono text-[11px] break-all text-emerald-100/75">{person.host}/u/{person.handle}</p>
         </div>

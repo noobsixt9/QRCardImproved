@@ -2,7 +2,7 @@ import { SurfaceLink } from "@/components/surface/surface-link"
 import { openOn } from "@/config/surfaces"
 import { useRef, useState } from "react"
 import { useNavigate } from "react-router-dom"
-import { motion, useReducedMotion, useScroll, useTransform } from "motion/react"
+import { motion, useMotionTemplate, useMotionValue, useReducedMotion, useScroll, useSpring, useTransform } from "motion/react"
 import { ArrowRight, Globe, Mail, Phone } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -174,7 +174,6 @@ export function Hero() {
               <DashboardFrame />
             </motion.div>
           </motion.div>
-          <p className="mt-5 text-sm text-muted-foreground lg:mt-6">{t("hero.caption")}</p>
         </div>
       </div>
     </section>
@@ -185,6 +184,11 @@ export function Hero() {
  * A stage for the card. It starts lying back, then as the page scrolls it
  * stands up, turns over to show its code, and is scanned.
  */
+// The card has real thickness: the two faces sit CARD_DEPTH apart in Z, and a short stack of
+// panels fills the gap, so the turn shows a solid edge at 90° instead of a vanishing line.
+const CARD_DEPTH = 11
+const EDGE_PANELS = [-10, -8, -6, -4, -2, 0, 2, 4, 6, 8, 10]
+
 export function CardScene() {
   const still = useReducedMotion()
   const { t } = useLandingText()
@@ -197,14 +201,38 @@ export function CardScene() {
   const y = useTransform(p, [0, 0.2, 0.76, 0.9], ["16vh", "2vh", "2vh", "-3vh"])
   const rotateX = useTransform(p, [0, 0.2], [62, 0])
   const rotateZ = useTransform(p, [0, 0.2], [-10, 0])
-  const rotateY = useTransform(p, [0.36, 0.56], [0, 180])
+  const rotateY = useTransform(p, [0.33, 0.61], [0, 180])
   const scale = useTransform(p, [0, 0.2, 0.76, 0.9], [0.9, 1, 1, 0.76])
+  // The turn reads as a card tossed in space, not a flat billboard spin: it swells toward the
+  // viewer and leans back through the mid-turn, so it never thins to an edge and "sticks" at 90°.
+  const flipLift = useTransform(p, [0.33, 0.47, 0.61], [1, 1.06, 1])
+  const flipTilt = useTransform(p, [0.33, 0.47, 0.61], [0, -8, 0])
   const sheen = useTransform(p, [0, 1], ["120%", "-60%"])
   const pool = useTransform(p, [0, 0.2, 1], [0.35, 0.9, 0.7])
 
   // The scanned profile rises from under the card.
   const resultOpacity = useTransform(p, [0.82, 0.92], [0, 1])
   const resultY = useTransform(p, [0.82, 0.94], [70, 0])
+
+  // The card also leans toward the pointer, with a soft highlight that tracks it. The lean is a
+  // small, springy delta added on top of whatever the scroll choreography is already doing.
+  const px = useMotionValue(0.5)
+  const py = useMotionValue(0.5)
+  const spring = { stiffness: 140, damping: 18, mass: 0.5 }
+  const tiltX = useSpring(useTransform(py, [0, 1], [7, -7]), spring)
+  const tiltY = useSpring(useTransform(px, [0, 1], [-9, 9]), spring)
+  const rotateXc = useTransform([rotateX, tiltX, flipTilt], ([a, b, c]) => a + b + c)
+  const rotateYc = useTransform([rotateY, tiltY], ([a, b]) => a + b)
+  const scaleC = useTransform([scale, flipLift], ([a, b]) => a * b)
+  const glareX = useTransform(px, (v) => `${v * 100}%`)
+  const glareY = useTransform(py, (v) => `${v * 100}%`)
+  const glare = useMotionTemplate`radial-gradient(240px circle at ${glareX} ${glareY}, rgb(255 255 255 / 0.16), transparent 55%)`
+  const track = (e) => {
+    const r = e.currentTarget.getBoundingClientRect()
+    px.set((e.clientX - r.left) / r.width)
+    py.set((e.clientY - r.top) / r.height)
+  }
+  const untrack = () => { px.set(0.5); py.set(0.5) }
 
   return (
     <section id="card" ref={ref} className={cn("relative scroll-mt-14", still ? "" : "h-[220vh] sm:h-[300vh]")}>
@@ -216,10 +244,18 @@ export function CardScene() {
 
         {/* The card */}
         <div className={cn("flex w-full items-center justify-center px-6 [perspective:1600px]", !still && "absolute inset-0")}>
-          <motion.div aria-hidden="true" className="light-pool absolute h-[46vh] w-[min(90vw,52rem)] will-change-[opacity]" style={{ opacity: still ? 0.7 : pool }} />
+          <motion.div
+            aria-hidden="true"
+            className="light-pool absolute h-[46vh] w-[min(90vw,52rem)] will-change-[opacity]"
+            style={{ opacity: still ? 0.7 : pool }}
+            animate={still ? undefined : { scale: [1, 1.05, 1] }}
+            transition={still ? undefined : { repeat: Infinity, duration: 7, ease: "easeInOut" }}
+          />
 
           <motion.div
             className="relative w-[min(86vw,38rem)]"
+            onPointerMove={still ? undefined : track}
+            onPointerLeave={still ? undefined : untrack}
             initial={{ opacity: 0 }}
             whileInView={{ opacity: 1 }}
             viewport={{ once: true }}
@@ -227,9 +263,20 @@ export function CardScene() {
           >
             <motion.div
               className="relative aspect-[7/4] w-full will-change-transform [transform-style:preserve-3d]"
-              style={still ? undefined : { y, rotateX, rotateY, rotateZ, scale }}
+              style={still ? undefined : { y, rotateX: rotateXc, rotateY: rotateYc, rotateZ, scale: scaleC }}
             >
-              <CardFace sheen={sheen}>
+              {/* The card's thickness: a short stack of panels between the two faces, so the turn
+                  shows a solid edge instead of thinning to a line at 90°. */}
+              {!still && EDGE_PANELS.map((z) => (
+                <div
+                  key={z}
+                  aria-hidden="true"
+                  className="absolute inset-0 rounded-2xl bg-linear-to-b from-secondary via-foreground/12 to-secondary"
+                  style={{ transform: `translateZ(${z}px)` }}
+                />
+              ))}
+
+              <CardFace sheen={sheen} glare={still ? undefined : glare} depth={still ? 0 : CARD_DEPTH}>
                 <div className="flex min-w-0 flex-1 flex-col justify-between">
                   <Logo className="text-sm" />
                   <div className="flex flex-col gap-1">
@@ -251,7 +298,7 @@ export function CardScene() {
                 </div>
               </CardFace>
 
-              <CardFace sheen={sheen} back>
+              <CardFace sheen={sheen} back depth={still ? 0 : CARD_DEPTH}>
                 <div className="flex flex-1 flex-col items-center justify-center gap-3">
                   <div className="relative h-[72%] rounded-xl bg-paper p-2.5 text-ink shadow-[0_0_60px_-10px_var(--signal)]">
                     <QrMatrix value="https://qrcard.dev" animate className="h-full w-auto" />
@@ -283,16 +330,18 @@ export function CardScene() {
   )
 }
 
-/** One side of the card: dark, glossy, with a highlight that slides as it turns. */
-function CardFace({ back, sheen, children }) {
+/** One side of the card: dark, glossy, with a highlight that slides as it turns. `depth` pushes
+ * it out along Z so the two faces form a solid card with a visible edge. */
+function CardFace({ back, sheen, glare, depth = 0, children }) {
+  const transform = [back && "rotateY(180deg)", depth && `translateZ(${depth}px)`].filter(Boolean).join(" ") || undefined
   return (
     <div
-      className={cn(
-        "backface-hidden absolute inset-0 flex items-stretch gap-5 overflow-hidden rounded-2xl bg-linear-to-br from-secondary to-background p-6 shadow-[0_40px_80px_-20px_rgb(0_0_0/0.8),inset_0_1px_0_0_rgb(255_255_255/0.14)] ring-1 ring-foreground/10 sm:gap-6 sm:p-8",
-        back && "[transform:rotateY(180deg)]",
-      )}
+      className="backface-hidden absolute inset-0 flex items-stretch gap-5 overflow-hidden rounded-2xl bg-linear-to-br from-secondary to-background p-6 shadow-[0_40px_80px_-20px_rgb(0_0_0/0.8),inset_0_1px_0_0_rgb(255_255_255/0.14)] ring-1 ring-foreground/10 sm:gap-6 sm:p-8"
+      style={transform ? { transform } : undefined}
       aria-hidden={back || undefined}
     >
+      {/* A soft highlight that follows the pointer across the face. */}
+      {glare && <motion.span aria-hidden="true" className="pointer-events-none absolute inset-0" style={{ background: glare }} />}
       <motion.span
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 bg-[linear-gradient(115deg,transparent_38%,rgb(255_255_255/0.13)_50%,transparent_62%)] bg-[length:260%_100%] bg-no-repeat"

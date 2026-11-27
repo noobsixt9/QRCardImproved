@@ -4,7 +4,7 @@ import { profileSaasApi } from "@/services/saasApi"
  * How a visit to a public profile is reported.
  *
  * The site, not the API, knows how the visitor arrived (the address they opened), so
- * it tells the API once per page load. The API decides whether it counts: repeats
+ * it tells the API once per page entry. The API decides whether it counts: repeats
  * within 30 minutes, bots and the owner's own views are left out there.
  */
 
@@ -36,7 +36,7 @@ export function getVisitorId() {
   }
 }
 
-/* One entry per profile for this page load: how the visitor arrived, and whether that was reported. */
+/* One entry per mounted profile page: how the visitor arrived, and whether that was reported. */
 const visits = new Map()
 
 const visitKey = (username) => String(username || "").toLowerCase()
@@ -56,7 +56,7 @@ export function entrySource(username, candidate) {
 }
 
 /**
- * Reports the visit, once per page load however often it is called (effects run twice
+ * Reports the visit, once per page entry however often it is called (effects run twice
  * in development, and the page re-renders when its address is tidied).
  */
 export function recordVisit(username) {
@@ -64,6 +64,11 @@ export function recordVisit(username) {
   if (!visit || visit.sent) return
   visit.sent = true
   profileSaasApi.recordView(username, { src: visit.source, vid: getVisitorId() })
+}
+
+/** End this page entry so a later client-side return can report a fresh visit. */
+export function endVisit(username) {
+  visits.delete(visitKey(username))
 }
 
 /** True when the signed-in user is looking at their own profile. Their views are never counted. */

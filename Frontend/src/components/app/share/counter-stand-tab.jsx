@@ -27,7 +27,7 @@ import { PAPERS, paperById } from "./counter-stand-layout"
  * keeps up with saves and publishes made in this session; `profile` (the page's own copy,
  * cached for a few minutes) is only used until that has loaded.
  */
-export function CounterStandTab({ person, profile: cachedProfile }) {
+export function CounterStandTab({ person, profile: cachedProfile, design = null }) {
   const store = useDraft()
   const profile = store.profile || cachedProfile
   const hasDraft = store.profile ? Boolean(store.draft) : cachedProfile?.has_draft === true
@@ -61,6 +61,7 @@ export function CounterStandTab({ person, profile: cachedProfile }) {
     badges,
     address: content.address,
     scanUrl: content.scanUrl,
+    design,
   }
   // One string that changes whenever the drawing would, so the preview redraws only then.
   const drawKey = JSON.stringify(options)

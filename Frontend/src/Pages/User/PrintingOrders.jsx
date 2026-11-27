@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { Banknote, BadgeCheck, FileCheck, FlaskConical, Info, Landmark, Layers, Nfc, PenTool, ShieldCheck, Smartphone, TriangleAlert, Truck, Wallet } from "lucide-react";
+import { Banknote, BadgeCheck, Check, ChevronDown, FileCheck, FlaskConical, Info, Landmark, Layers, Nfc, PenTool, ShieldCheck, Smartphone, TriangleAlert, Truck, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/app/app-shell";
 import { loadPrintHandoff, peekPrintHandoff } from "@/components/app/designer/print-handoff";
-import { PageBody, PageHeader, PANEL } from "@/components/app/page";
+import { PageBody, PageHeader } from "@/components/app/page";
 import { BankDetails } from "@/components/app/print/bank-parts";
 import { ScaledCard } from "@/components/app/print/card-thumb";
-import { CheckoutSection, SummaryRow } from "@/components/app/print/checkout-parts";
+import { SummaryRow } from "@/components/app/print/checkout-parts";
 import { Choice } from "@/components/app/print/choice";
-import { DELIVERY_CITIES, DELIVERY_ZONES, OTHER, panProblemKey, zoneLabelKey } from "@/components/app/print/delivery";
+import { panProblemKey } from "@/components/app/print/delivery";
 import { previewPropsFromDesign } from "@/components/app/print/design";
 import { DiscountControls, DiscountRows } from "@/components/app/print/discount-parts";
 import { discountPayload, refusalCode, refusalText, useDiscounts } from "@/components/app/print/discounts";
@@ -21,7 +21,6 @@ import { ReorderBanner, ReorderOutdated, ReorderUnavailable } from "@/components
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -48,15 +47,15 @@ const PAYMENT_METHODS = [
 ];
 
 /* "Rs. 8 a card. 200 or more cost Rs. 7.50 each, and 500 or more cost Rs. 7 each." from the server's price rules ("" until they load). */
-function paperPriceLine(paper, t) {
-  if (!paper?.tiers?.length) return "";
-  const tiers = [...paper.tiers].sort((x, y) => x.min_quantity - y.min_quantity);
-  const [base, ...bulk] = tiers;
-  const price = money(base.unit_price);
-  if (bulk.length === 0) return t("checkout.price.base", { price });
-  const steps = bulk.map((tier) => t("checkout.price.tier", { quantity: tier.min_quantity.toLocaleString("en-US"), price: money(tier.unit_price) }));
-  const list = steps.length > 1 ? `${steps.slice(0, -1).join(t("checkout.price.join"))}${t("checkout.price.joinLast")}${steps[steps.length - 1]}` : steps[0];
-  return t("checkout.price.withTiers", { price, tiers: `${list.charAt(0).toUpperCase()}${list.slice(1)}` });
+/* The per-card price (paisa) and bulk saving for `qty`, from the server's paper tiers. null until loaded. */
+function priceForQty(paper, qty) {
+  const tiers = paper?.tiers;
+  if (!tiers?.length) return null;
+  const sorted = [...tiers].sort((a, b) => a.min_quantity - b.min_quantity);
+  const base = sorted[0].unit_price;
+  let unit = base;
+  for (const tier of sorted) if (qty >= tier.min_quantity) unit = tier.unit_price;
+  return { unit, savePct: base > unit ? Math.round((1 - unit / base) * 100) : 0 };
 }
 
 /* The values are what is stored with the order; the names shown come from the text namespace. */
@@ -77,6 +76,34 @@ const NFC_MATERIALS = [
   { value: "NFC_BAMBOO", label: "Eco Bamboo", labelKey: "checkout.nfc.NFC_BAMBOO", noteKey: "checkout.nfc.NFC_BAMBOO.note" },
   { value: "NFC_METAL", label: "Brushed Metal", labelKey: "checkout.nfc.NFC_METAL", noteKey: "checkout.nfc.NFC_METAL.note" },
 ];
+
+/* Nepal's seven provinces. `label` is the English name kept with the order; `key` is shown. */
+const PROVINCES = [
+  { id: "KOSHI", key: "province.KOSHI", label: "Koshi" },
+  { id: "MADHESH", key: "province.MADHESH", label: "Madhesh" },
+  { id: "BAGMATI", key: "province.BAGMATI", label: "Bagmati" },
+  { id: "GANDAKI", key: "province.GANDAKI", label: "Gandaki" },
+  { id: "LUMBINI", key: "province.LUMBINI", label: "Lumbini" },
+  { id: "KARNALI", key: "province.KARNALI", label: "Karnali" },
+  { id: "SUDURPASHCHIM", key: "province.SUDURPASHCHIM", label: "Sudurpashchim" },
+];
+
+/* A single-choice option tile: a left-aligned card that turns primary-bordered when chosen. */
+const TILE_CARD =
+  "h-auto justify-start gap-3 rounded-xl border-border p-3.5 data-[state=on]:border-primary data-[state=on]:bg-primary/10 data-[state=on]:text-foreground data-[state=on]:ring-1 data-[state=on]:ring-primary";
+
+/** One block of the checkout form: a quiet heading, a tick once the block is complete. */
+function FormSection({ title, done = false, children }) {
+  return (
+    <section className="flex flex-col gap-4">
+      <div className="flex items-center gap-2">
+        <h3 className="text-sm font-semibold tracking-tight">{title}</h3>
+        {done && <Check className="size-4 text-signal" aria-hidden="true" />}
+      </div>
+      {children}
+    </section>
+  );
+}
 
 /*
  * The checkout. `reorder` is the server's template of an earlier order when one is being
@@ -158,17 +185,19 @@ const Checkout = ({ reorder = null }) => {
   const [paymentMethod, setPaymentMethod] = useState("cod");
   const [fullName, setFullName] = useState(init?.fullName || "");
   const [deliveryAddress, setDeliveryAddress] = useState(init?.deliveryAddress || "");
-  const [zone, setZone] = useState(init?.zone || ""); // one of DELIVERY_ZONES, chosen by the buyer
-  const [cityChoice, setCityChoice] = useState(init?.cityChoice || ""); // a listed city, or OTHER
-  const [cityOther, setCityOther] = useState(init?.cityOther || "");
-  const [landmark, setLandmark] = useState(init?.landmark || "");
+  const [province, setProvince] = useState(init?.province || ""); // one of PROVINCES
+  const [city, setCity] = useState(init?.city || ""); // city or municipality
   const [company, setCompany] = useState(init?.company || "");
   const [pan, setPan] = useState(init?.pan || "");
   const [phone, setPhone] = useState(init?.phone || "");
-  const [orderNotes, setOrderNotes] = useState(init?.orderNotes || "");
+  // The delivery zone drives the delivery fee; it is no longer asked, but derived from the
+  // province (the Kathmandu Valley rate for Bagmati, the outside-valley rate elsewhere).
+  const zone = province === "BAGMATI" ? "KATHMANDU_VALLEY" : province ? "OUTSIDE_VALLEY" : "";
   const [submitting, setSubmitting] = useState(false);
   // Set once a submit was refused for blank details, to mark those fields.
   const [showMissing, setShowMissing] = useState(false);
+  // On narrow screens the order summary collapses into a bar; this opens it.
+  const [summaryOpen, setSummaryOpen] = useState(false);
 
   const handlePhoneChange = (e) => {
     const numbersOnly = e.target.value.replace(/\D/g, "");
@@ -255,14 +284,49 @@ const Checkout = ({ reorder = null }) => {
   // A method that turned out not to be set up cannot be used to place the order.
   const methodUnavailable = Boolean(chosenMethod.provider) && !chosenProvider?.available;
 
-  const outsideValley = zone === "OUTSIDE_VALLEY";
-  const city = cityChoice === OTHER ? cityOther.trim() : cityChoice;
+  const provinceName = PROVINCES.find((item) => item.id === province)?.label || "";
   const panKey = panProblemKey(pan);
   const panError = panKey ? t(panKey) : "";
-  const zoneOptions = DELIVERY_ZONES.map((item) => ({ value: item.id, label: t(item.labelKey) }));
-  const zoneKey = zoneLabelKey(zone);
-  const quantityOptions = QUANTITIES.map((item) => ({ value: item, label: item === "Custom" ? t("checkout.quantity.custom") : item }));
-  const paperOptions = PAPERS.map((item) => ({ value: item, label: t(`checkout.paper.${item}`) }));
+  const quantityOptions = QUANTITIES.map((item) => {
+    if (item === "Custom") {
+      return {
+        value: item,
+        label: (
+          <span className="flex min-w-0 flex-col items-start gap-0.5 text-left">
+            <span className="text-base font-semibold">{t("checkout.quantity.custom")}</span>
+            <span className="text-xs font-normal text-muted-foreground">{t("checkout.quantity.customNote")}</span>
+          </span>
+        ),
+      };
+    }
+    const meta = priceForQty(catalog?.paper, parseInt(item));
+    return {
+      value: item,
+      label: (
+        <span className="flex min-w-0 flex-col items-start gap-0.5 text-left">
+          <span className="flex items-baseline gap-1">
+            <span className="text-base font-semibold tabular-nums">{Number(item).toLocaleString("en-US")}</span>
+            <span className="text-xs font-normal text-muted-foreground">{t("checkout.quantity.cards")}</span>
+          </span>
+          <span className="text-xs font-normal tabular-nums text-muted-foreground">
+            {meta ? t("checkout.quantity.perCard", { price: money(meta.unit) }) : t("checkout.nfc.priceLoading")}
+          </span>
+          {meta?.savePct > 0 && (
+            <span className="text-xs font-medium text-signal">{t("checkout.quantity.save", { percent: meta.savePct })}</span>
+          )}
+        </span>
+      ),
+    };
+  });
+  const paperOptions = PAPERS.map((item) => ({
+    value: item,
+    label: (
+      <span className="flex min-w-0 flex-col items-start gap-0.5 text-left">
+        <span className="text-sm font-semibold">{t(`checkout.paper.${item}`)}</span>
+        <span className="text-xs font-normal text-pretty text-muted-foreground">{t(`checkout.paper.${item}.note`)}</span>
+      </span>
+    ),
+  }));
   const formatOptions = PRODUCT_FORMATS.map((item) => ({
     value: item.value,
     icon: item.icon,
@@ -273,7 +337,6 @@ const Checkout = ({ reorder = null }) => {
       </span>
     ),
   }));
-  const cityOptions = catalog?.delivery_cities?.length ? catalog.delivery_cities : DELIVERY_CITIES;
   // Once the server has said which methods are set up, only those are offered (cash on delivery
   // needs no setup). The list is complete while it loads, and the chosen one is never removed.
   const offered = PAYMENT_METHODS.filter((method) => !method.provider || providers === null || providerFor(method)?.available || method.value === paymentMethod);
@@ -297,9 +360,9 @@ const Checkout = ({ reorder = null }) => {
       toast.error(t("checkout.toast.missingDetails"));
       return;
     }
-    if (!zone || (outsideValley && !city)) {
+    if (!province || !city.trim()) {
       setShowMissing(true);
-      toast.error(!zone ? t("checkout.toast.chooseZone") : t("checkout.toast.chooseCity"));
+      toast.error(t("checkout.toast.missingAddress"));
       return;
     }
     if (panError) {
@@ -358,11 +421,10 @@ const Checkout = ({ reorder = null }) => {
       qr_type: qrType,
       quantity: qtyVal,
       delivery_zone: zone,
-      delivery_city: outsideValley ? city : undefined,
-      delivery_landmark: landmark.trim() || undefined,
+      delivery_city: city.trim() || undefined,
       buyer_company: company.trim() || undefined,
       buyer_pan: pan || undefined,
-      notes: `Product: ${isNfc ? selectedNfc.label + " NFC + QR" : paperType + " Paper Pack"}. Name: ${fullName}. Address: ${deliveryAddress}. Phone: ${phone}. Notes: ${orderNotes || "None"}`
+      notes: `Product: ${isNfc ? selectedNfc.label + " NFC + QR" : paperType + " Paper Pack"}. Name: ${fullName}. Phone: ${phone}. Address: ${[deliveryAddress.trim(), city.trim(), provinceName].filter(Boolean).join(", ")}`
     };
 
     try {
@@ -436,12 +498,17 @@ const Checkout = ({ reorder = null }) => {
   const missingAddress = showMissing && !deliveryAddress.trim();
 
   const customTooLow = !isNfc && quantity === "Custom" && (parseInt(customQty) || 0) < 50;
-  const missingZone = showMissing && !zone;
-  const missingCity = showMissing && outsideValley && !city;
-  const deliveryDone = Boolean(fullName.trim() && deliveryAddress.trim() && phone.trim() && zone && (!outsideValley || city) && !panError);
+  const missingProvince = showMissing && !province;
+  const missingCity = showMissing && !city.trim();
+  const deliveryDone = Boolean(fullName.trim() && phone.trim() && deliveryAddress.trim() && province && city.trim() && !panError);
   const totalText = quote ? money(quote.total) : t("checkout.payment.theTotal");
+  // The line under the headline amount: how this order is settled.
+  const payCaption = nothingToPay
+    ? t("checkout.summary.nothingToPay")
+    : payingOnline ? t("checkout.summary.paidOnline", { provider: chosenLabel })
+    : payingByBank ? t("checkout.summary.paidByBank")
+    : t("checkout.summary.paidCash");
   const nfcRules = catalog?.nfc;
-  const paperPrice = paperPriceLine(catalog?.paper, t);
   // What still stops the order, under the Place Order button; nothing once it can be placed.
   const submitHint = printMissing ? t("checkout.hint.printMissing") : needsChoice ? t("reorder.outdated.title") : deliveryDone ? "" : panError ? panError : t("checkout.hint.missing");
 
@@ -476,9 +543,9 @@ const Checkout = ({ reorder = null }) => {
           </Alert>
         )}
 
-        <div className="grid items-start gap-4 lg:grid-cols-[1fr_23rem]">
-          <form id="print-order-form" onSubmit={handleSubmit} className="flex min-w-0 flex-col gap-4">
-            <CheckoutSection step={1} title={t("checkout.cards.title")} done>
+        <div className="flex flex-col overflow-hidden rounded-2xl border border-border shadow-sm lg:grid lg:grid-cols-2 lg:items-stretch">
+          <form id="print-order-form" onSubmit={handleSubmit} className="order-2 flex min-w-0 flex-col gap-6 bg-card p-6 lg:p-8">
+            <FormSection title={t("checkout.cards.title")} done>
               <FieldGroup>
                 <Field>
                   <FieldLabel id="order-format">{t("checkout.format.label")}</FieldLabel>
@@ -488,7 +555,7 @@ const Checkout = ({ reorder = null }) => {
                     options={formatOptions}
                     labelledBy="order-format"
                     className="flex-col items-stretch sm:flex-row"
-                    itemClassName="h-auto justify-start gap-2.5 py-2.5 sm:flex-1"
+                    itemClassName={cn(TILE_CARD, "sm:flex-1")}
                   />
                 </Field>
 
@@ -511,7 +578,7 @@ const Checkout = ({ reorder = null }) => {
                           ),
                         }))}
                         labelledBy="order-nfc-material"
-                        itemClassName="h-auto flex-1 justify-start py-2"
+                        itemClassName={cn(TILE_CARD, "flex-1")}
                       />
                       <FieldDescription>
                         {nfcRules
@@ -541,8 +608,7 @@ const Checkout = ({ reorder = null }) => {
                   <>
                     <Field>
                       <FieldLabel id="order-quantity">{t("checkout.quantity.label")}</FieldLabel>
-                      <Choice value={quantity} onChange={setQuantity} options={quantityOptions} labelledBy="order-quantity" itemClassName="flex-1 tabular-nums" />
-                      {paperPrice && <FieldDescription>{paperPrice}</FieldDescription>}
+                      <Choice value={quantity} onChange={setQuantity} options={quantityOptions} labelledBy="order-quantity" className="grid grid-cols-2 sm:grid-cols-4" itemClassName={cn(TILE_CARD, "items-start")} />
                     </Field>
 
                     {quantity === "Custom" && (
@@ -566,14 +632,16 @@ const Checkout = ({ reorder = null }) => {
 
                     <Field>
                       <FieldLabel id="order-paper">{t("checkout.paper.label")}</FieldLabel>
-                      <Choice value={paperType} onChange={setPaperType} options={paperOptions} labelledBy="order-paper" itemClassName="flex-1" />
+                      <Choice value={paperType} onChange={setPaperType} options={paperOptions} labelledBy="order-paper" className="grid grid-cols-2 sm:grid-cols-4" itemClassName={cn(TILE_CARD, "items-start")} />
                     </Field>
                   </>
                 )}
               </FieldGroup>
-            </CheckoutSection>
+            </FormSection>
 
-            <CheckoutSection step={2} title={t("checkout.delivery.title")} done={deliveryDone}>
+            <Separator />
+
+            <FormSection title={t("checkout.delivery.title")} done={deliveryDone}>
               <FieldGroup>
                 <div className="grid gap-5 sm:grid-cols-2">
                   <Field data-invalid={missingName || undefined}>
@@ -608,6 +676,38 @@ const Checkout = ({ reorder = null }) => {
                   </Field>
                 </div>
 
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <Field data-invalid={missingProvince || undefined}>
+                    <FieldLabel htmlFor="order-province">{t("checkout.delivery.province")}</FieldLabel>
+                    <Select value={province} onValueChange={setProvince}>
+                      <SelectTrigger id="order-province" className="w-full" aria-invalid={missingProvince || undefined}>
+                        <SelectValue placeholder={t("checkout.delivery.provincePlaceholder")} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          {PROVINCES.map((item) => <SelectItem key={item.id} value={item.id}>{t(item.key)}</SelectItem>)}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                    {missingProvince && <FieldError>{t("checkout.delivery.provinceError")}</FieldError>}
+                  </Field>
+
+                  <Field data-invalid={missingCity || undefined}>
+                    <FieldLabel htmlFor="order-city">{t("checkout.delivery.cityMuni")}</FieldLabel>
+                    <Input
+                      id="order-city"
+                      type="text"
+                      maxLength={60}
+                      value={city}
+                      onChange={(e) => setCity(e.target.value)}
+                      placeholder={t("checkout.delivery.cityMuniPlaceholder")}
+                      aria-invalid={missingCity || undefined}
+                      required
+                    />
+                    {missingCity && <FieldError>{t("checkout.delivery.cityMuniError")}</FieldError>}
+                  </Field>
+                </div>
+
                 <Field data-invalid={missingAddress || undefined}>
                   <FieldLabel htmlFor="order-address">{t("checkout.delivery.address")}</FieldLabel>
                   <Textarea
@@ -619,69 +719,6 @@ const Checkout = ({ reorder = null }) => {
                     required
                   />
                   {missingAddress && <FieldError>{t("checkout.delivery.addressError")}</FieldError>}
-                </Field>
-
-                <Field data-invalid={missingZone || undefined}>
-                  <FieldLabel id="order-zone">{t("checkout.delivery.zone")}</FieldLabel>
-                  <Choice
-                    value={zone}
-                    onChange={setZone}
-                    options={zoneOptions}
-                    labelledBy="order-zone"
-                    className="grid grid-cols-1"
-                    itemClassName="h-auto min-h-9 w-full justify-start py-2 text-left whitespace-normal"
-                  />
-                  {missingZone && <FieldError>{t("checkout.delivery.zoneError")}</FieldError>}
-                </Field>
-
-                {outsideValley && (
-                  <div className="grid gap-5 sm:grid-cols-2">
-                    <Field data-invalid={(missingCity && !cityChoice) || undefined}>
-                      <FieldLabel htmlFor="order-city">{t("checkout.delivery.city")}</FieldLabel>
-                      <Select value={cityChoice} onValueChange={setCityChoice}>
-                        <SelectTrigger id="order-city" className="w-full" aria-invalid={(missingCity && !cityChoice) || undefined}>
-                          <SelectValue placeholder={t("checkout.delivery.cityPlaceholder")} />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectGroup>
-                            {cityOptions.map((name) => <SelectItem key={name} value={name}>{name}</SelectItem>)}
-                            <SelectItem value={OTHER}>{t("checkout.delivery.cityOther")}</SelectItem>
-                          </SelectGroup>
-                        </SelectContent>
-                      </Select>
-                      {missingCity && !cityChoice && <FieldError>{t("checkout.delivery.cityError")}</FieldError>}
-                    </Field>
-                    {cityChoice === OTHER && (
-                      <Field data-invalid={missingCity || undefined}>
-                        <FieldLabel htmlFor="order-city-other">{t("checkout.delivery.cityOtherLabel")}</FieldLabel>
-                        <Input
-                          id="order-city-other"
-                          type="text"
-                          maxLength={60}
-                          value={cityOther}
-                          onChange={(e) => setCityOther(e.target.value)}
-                          placeholder={t("checkout.delivery.cityOtherPlaceholder")}
-                          aria-invalid={missingCity || undefined}
-                        />
-                        {missingCity && <FieldError>{t("checkout.delivery.cityOtherError")}</FieldError>}
-                      </Field>
-                    )}
-                  </div>
-                )}
-
-                <Field>
-                  <FieldLabel htmlFor="order-landmark">
-                    {t("checkout.delivery.landmark")}
-                    <span className="font-normal text-muted-foreground">{t("checkout.optional")}</span>
-                  </FieldLabel>
-                  <Input
-                    id="order-landmark"
-                    type="text"
-                    maxLength={120}
-                    value={landmark}
-                    onChange={(e) => setLandmark(e.target.value)}
-                    placeholder={t("checkout.delivery.landmarkPlaceholder")}
-                  />
                 </Field>
 
                 <div className="grid gap-5 sm:grid-cols-2">
@@ -718,23 +755,12 @@ const Checkout = ({ reorder = null }) => {
                     {panError ? <FieldError>{panError}</FieldError> : <FieldDescription>{t("checkout.delivery.onReceipt")}</FieldDescription>}
                   </Field>
                 </div>
-
-                <Field>
-                  <FieldLabel htmlFor="order-notes">
-                    {t("checkout.delivery.notes")}
-                    <span className="font-normal text-muted-foreground">{t("checkout.optional")}</span>
-                  </FieldLabel>
-                  <Textarea
-                    id="order-notes"
-                    placeholder={t("checkout.delivery.notesPlaceholder")}
-                    value={orderNotes}
-                    onChange={(e) => setOrderNotes(e.target.value)}
-                  />
-                </Field>
               </FieldGroup>
-            </CheckoutSection>
+            </FormSection>
 
-            <CheckoutSection step={3} title={t("checkout.payment.title")} done={!methodUnavailable || nothingToPay}>
+            <Separator />
+
+            <FormSection title={t("checkout.payment.title")} done={!methodUnavailable || nothingToPay}>
               {nothingToPay ? (
                 <p className="flex items-start gap-2 text-sm text-muted-foreground">
                   <BadgeCheck className="mt-0.5 size-4 shrink-0 text-signal" aria-hidden="true" />
@@ -750,7 +776,7 @@ const Checkout = ({ reorder = null }) => {
                     options={paymentOptions}
                     labelledBy="order-payment"
                     className="grid grid-cols-1 sm:grid-cols-2"
-                    itemClassName="h-auto w-full justify-start gap-2.5 py-2.5"
+                    itemClassName={cn(TILE_CARD, "w-full")}
                   />
                 </Field>
                 {payingByBank && !methodUnavailable ? (
@@ -791,126 +817,142 @@ const Checkout = ({ reorder = null }) => {
                 )}
               </FieldGroup>
               )}
-            </CheckoutSection>
+            </FormSection>
+
+            <div className="flex flex-col gap-2 pt-1">
+              <Button type="submit" form="print-order-form" className="h-11 w-full rounded-full px-4 text-base whitespace-normal" disabled={submitting || printMissing || !printChecked || quoteLoading || Boolean(quoteError) || (methodUnavailable && !nothingToPay) || needsChoice}>
+                {submitting
+                  ? payingOnline && !nothingToPay ? t("checkout.submit.opening", { provider: chosenLabel }) : t("checkout.submit.placing")
+                  : !printChecked ? t("checkout.submit.checkingFile")
+                  : nothingToPay ? t("checkout.submit.free")
+                  : payingOnline ? t("checkout.submit.online", { provider: chosenLabel })
+                  : payingByBank ? t("checkout.submit.bank") : t("checkout.submit.confirm")}
+              </Button>
+              {submitHint && (
+                <p className={cn("text-center text-xs text-muted-foreground", ((showMissing && !deliveryDone) || printMissing || needsChoice) && "text-destructive")}>
+                  {submitHint}
+                </p>
+              )}
+            </div>
           </form>
 
-          <aside className="lg:sticky lg:top-20">
-            <Card className={PANEL}>
-              <CardHeader>
-                <CardTitle className="text-base">{t("checkout.summary.title")}</CardTitle>
-              </CardHeader>
-              <CardContent className="flex flex-col gap-5">
-                {reorderedTemplate ? (
-                  <div className="flex flex-col items-center gap-2 rounded-xl bg-muted/50 p-4 text-center">
-                    <Badge variant="secondary">{t("reorder.summary.sameDesign", { id: shortId(reorder.order_id) })}</Badge>
-                    <p className="text-xs text-pretty text-muted-foreground">{t("reorder.outdated.template")}</p>
-                  </div>
-                ) : hasDesign ? (
-                  <div className="flex flex-col gap-3 rounded-xl bg-muted/50 p-4">
-                    {designConfig.custom ? (
-                      <>
-                        <img src={designConfig.preview_front} alt={t("checkout.summary.frontAlt")} className="aspect-[7/4] w-full shadow-md ring-1 ring-black/10" style={{ borderRadius: designConfig.corner === "square" ? 0 : designConfig.corner === "round" ? "6.9% / 12%" : "3.4% / 6%" }} />
-                        <img src={designConfig.preview_back} alt={t("checkout.summary.backAlt")} className="aspect-[7/4] w-full shadow-md ring-1 ring-black/10" style={{ borderRadius: designConfig.corner === "square" ? 0 : designConfig.corner === "round" ? "6.9% / 12%" : "3.4% / 6%" }} />
-                      </>
-                    ) : (
-                      <ScaledCard {...previewPropsFromDesign(designConfig)} side="front" />
-                    )}
-                    <Badge variant="outline" className="self-center capitalize">
-                      {designConfig?.card_qr_type || qrType} · {designConfig.custom ? t("checkout.summary.customDesign") : designConfig?.layout || "Standard"}
-                    </Badge>
-                    {printReady && (
-                      <Badge variant="secondary" className="self-center">
-                        <FileCheck data-icon="inline-start" />
-                        {t("checkout.summary.pdfIncluded")}
-                      </Badge>
-                    )}
-                    {printMissing && <Badge variant="destructive" className="self-center">{t("checkout.summary.printMissing")}</Badge>}
-                  </div>
-                ) : (
-                  <Empty className="border p-5">
-                    <EmptyHeader>
-                      <EmptyMedia variant="icon"><PenTool aria-hidden="true" /></EmptyMedia>
-                      <EmptyTitle>{t("checkout.summary.noDesignTitle")}</EmptyTitle>
-                    </EmptyHeader>
-                    <EmptyContent>
-                      <Button variant="outline" className="h-9 rounded-full px-4" asChild>
-                        <Link to="/card-design">{t("checkout.summary.openDesign")}</Link>
-                      </Button>
-                    </EmptyContent>
-                  </Empty>
-                )}
+          <aside className="order-1 flex flex-col gap-5 border-b border-border bg-muted p-6 lg:border-r lg:border-b-0 lg:p-8">
+            <button
+              type="button"
+              onClick={() => setSummaryOpen((v) => !v)}
+              aria-expanded={summaryOpen}
+              className="flex items-center justify-between gap-3 text-left lg:hidden"
+            >
+              <span className="flex items-center gap-1.5 text-sm font-medium">
+                {summaryOpen ? t("checkout.summary.hide") : t("checkout.summary.show")}
+                <ChevronDown className={cn("size-4 text-muted-foreground transition-transform", summaryOpen && "rotate-180")} aria-hidden="true" />
+              </span>
+              <span className="text-lg font-semibold tabular-nums">{totalText}</span>
+            </button>
 
-                <dl className="flex flex-col gap-3 text-sm">
-                  <SummaryRow label={t("checkout.summary.product")}>{isNfc ? t("checkout.summary.productNfc", { material: t(selectedNfc.labelKey) }) : t("checkout.summary.productPaper")}</SummaryRow>
-                  <SummaryRow label={t("checkout.summary.template")}>{designConfig?.custom ? "Custom Studio" : designConfig?.template || "Minimal"}</SummaryRow>
-                  <SummaryRow label={isNfc ? t("checkout.summary.chip") : t("checkout.summary.paper")}>{isNfc ? t("checkout.summary.chipValue") : t(`checkout.paper.${paperType}`)}</SummaryRow>
-                  <SummaryRow label={t("checkout.summary.payment")}>
-                    <span className="inline-flex flex-wrap items-center justify-end gap-1.5">
-                      {nothingToPay ? t("detail.methodNone") : chosenLabel}
-                      {!nothingToPay && payingOnline && chosenProvider?.test_mode && <TestModeBadge localized />}
-                    </span>
-                  </SummaryRow>
-                </dl>
-
-                <Separator />
-
+            <div className={cn("flex-col gap-6", summaryOpen ? "flex" : "hidden", "lg:flex")}>
+              <div className="hidden flex-col gap-1 lg:flex">
+                <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{t("checkout.summary.title")}</span>
                 {quoteError ? (
-                  <Alert variant="destructive">
-                    <TriangleAlert aria-hidden="true" />
-                    <AlertTitle>{t("checkout.summary.priceMissing")}</AlertTitle>
-                    <AlertDescription>{quoteError}</AlertDescription>
-                  </Alert>
+                  <span className="font-sans text-3xl font-semibold tracking-tight">—</span>
+                ) : quote ? (
+                  <span className="font-sans text-3xl font-semibold tracking-tight tabular-nums">{money(quote.total)}</span>
                 ) : (
-                  <>
-                    <dl className="flex flex-col gap-3 text-sm">
-                      <SummaryRow label={quote ? t("checkout.summary.cardsPriced", { count: quote.quantity.toLocaleString("en-US"), price: money(quote.unit_price) }) : t("checkout.summary.cards", { count: cardCount.toLocaleString("en-US") })}>
-                        {quote ? money(quote.subtotal) : <Skeleton className="h-5 w-20" />}
+                  <Skeleton className="h-9 w-32" role="status" aria-label={t("checkout.summary.pricing")} />
+                )}
+                <span className="text-xs text-muted-foreground">{payCaption}</span>
+              </div>
+
+              {reorderedTemplate ? (
+                <div className="flex flex-col items-center gap-2 rounded-xl bg-card p-4 text-center ring-1 ring-border">
+                  <Badge variant="secondary">{t("reorder.summary.sameDesign", { id: shortId(reorder.order_id) })}</Badge>
+                  <p className="text-xs text-pretty text-muted-foreground">{t("reorder.outdated.template")}</p>
+                </div>
+              ) : hasDesign ? (
+                <div className="flex flex-col gap-3 rounded-xl bg-card p-4 ring-1 ring-border">
+                  {designConfig.custom ? (
+                    <>
+                      <img src={designConfig.preview_front} alt={t("checkout.summary.frontAlt")} className="aspect-[7/4] w-full shadow-md ring-1 ring-black/10" style={{ borderRadius: designConfig.corner === "square" ? 0 : designConfig.corner === "round" ? "6.9% / 12%" : "3.4% / 6%" }} />
+                      <img src={designConfig.preview_back} alt={t("checkout.summary.backAlt")} className="aspect-[7/4] w-full shadow-md ring-1 ring-black/10" style={{ borderRadius: designConfig.corner === "square" ? 0 : designConfig.corner === "round" ? "6.9% / 12%" : "3.4% / 6%" }} />
+                    </>
+                  ) : (
+                    <ScaledCard {...previewPropsFromDesign(designConfig)} side="front" />
+                  )}
+                  <Badge variant="outline" className="self-center capitalize">
+                    {designConfig?.card_qr_type || qrType} · {designConfig.custom ? t("checkout.summary.customDesign") : designConfig?.layout || "Standard"}
+                  </Badge>
+                  {printReady && (
+                    <Badge variant="secondary" className="self-center">
+                      <FileCheck data-icon="inline-start" />
+                      {t("checkout.summary.pdfIncluded")}
+                    </Badge>
+                  )}
+                  {printMissing && <Badge variant="destructive" className="self-center">{t("checkout.summary.printMissing")}</Badge>}
+                </div>
+              ) : (
+                <Empty className="border bg-card p-5">
+                  <EmptyHeader>
+                    <EmptyMedia variant="icon"><PenTool aria-hidden="true" /></EmptyMedia>
+                    <EmptyTitle>{t("checkout.summary.noDesignTitle")}</EmptyTitle>
+                  </EmptyHeader>
+                  <EmptyContent>
+                    <Button variant="outline" className="h-9 rounded-full px-4" asChild>
+                      <Link to="/card-design">{t("checkout.summary.openDesign")}</Link>
+                    </Button>
+                  </EmptyContent>
+                </Empty>
+              )}
+
+              <dl className="flex flex-col gap-3 text-sm">
+                <SummaryRow label={t("checkout.summary.product")}>{isNfc ? t("checkout.summary.productNfc", { material: t(selectedNfc.labelKey) }) : t("checkout.summary.productPaper")}</SummaryRow>
+                <SummaryRow label={t("checkout.summary.template")}>{designConfig?.custom ? "Custom Studio" : designConfig?.template || "Minimal"}</SummaryRow>
+                <SummaryRow label={isNfc ? t("checkout.summary.chip") : t("checkout.summary.paper")}>{isNfc ? t("checkout.summary.chipValue") : t(`checkout.paper.${paperType}`)}</SummaryRow>
+                <SummaryRow label={t("checkout.summary.payment")}>
+                  <span className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                    {nothingToPay ? t("detail.methodNone") : chosenLabel}
+                    {!nothingToPay && payingOnline && chosenProvider?.test_mode && <TestModeBadge localized />}
+                  </span>
+                </SummaryRow>
+              </dl>
+
+              <Separator />
+
+              {quoteError ? (
+                <Alert variant="destructive">
+                  <TriangleAlert aria-hidden="true" />
+                  <AlertTitle>{t("checkout.summary.priceMissing")}</AlertTitle>
+                  <AlertDescription>{quoteError}</AlertDescription>
+                </Alert>
+              ) : (
+                <>
+                  <dl className="flex flex-col gap-3 text-sm">
+                    <SummaryRow label={quote ? t("checkout.summary.cardsPriced", { count: quote.quantity.toLocaleString("en-US"), price: money(quote.unit_price) }) : t("checkout.summary.cards", { count: cardCount.toLocaleString("en-US") })}>
+                      {quote ? money(quote.subtotal) : <Skeleton className="h-5 w-20" />}
+                    </SummaryRow>
+                    {quote && quote.bulk_saving > 0 && (
+                      <SummaryRow label={t("checkout.summary.bulkSaving")} muted>
+                        <span className="text-signal">{money(quote.bulk_saving)}</span>
                       </SummaryRow>
-                      {quote && quote.bulk_saving > 0 && (
-                        <SummaryRow label={t("checkout.summary.bulkSaving")} muted>
-                          <span className="text-signal">{money(quote.bulk_saving)}</span>
-                        </SummaryRow>
-                      )}
-                      <DiscountRows quote={quote} />
-                      <SummaryRow label={zoneKey ? t("checkout.summary.deliveryZone", { zone: t(zoneKey) }) : t("checkout.summary.delivery")}>{quote ? (quote.delivery === 0 ? t("checkout.summary.free") : money(quote.delivery)) : <Skeleton className="h-5 w-14" />}</SummaryRow>
-                    </dl>
+                    )}
+                    <DiscountRows quote={quote} />
+                    <SummaryRow label={t("checkout.summary.delivery")}>{quote ? (quote.delivery === 0 ? t("checkout.summary.free") : money(quote.delivery)) : <Skeleton className="h-5 w-14" />}</SummaryRow>
+                  </dl>
 
-                    <DiscountControls discounts={discounts} quote={quote} loading={quoteLoading} />
+                  <DiscountControls discounts={discounts} quote={quote} loading={quoteLoading} />
 
-                    <Separator />
+                  <Separator />
 
-                    <div className="flex items-end justify-between gap-4">
-                      <div className="flex flex-col">
-                        <span className="font-medium">{t("checkout.summary.total")}</span>
-                        <span className="text-xs text-muted-foreground">
-                          {nothingToPay ? t("checkout.summary.nothingToPay") : payingOnline ? t("checkout.summary.paidOnline", { provider: chosenLabel }) : payingByBank ? t("checkout.summary.paidByBank") : t("checkout.summary.paidCash")}
-                        </span>
-                      </div>
-                      {quote ? (
-                        <span className="font-sans text-3xl font-semibold tracking-tight tabular-nums">{money(quote.total)}</span>
-                      ) : (
-                        <Skeleton className="h-9 w-28" role="status" aria-label={t("checkout.summary.pricing")} />
-                      )}
-                    </div>
-                  </>
-                )}
-              </CardContent>
-              <CardFooter className="flex-col items-stretch gap-2">
-                <Button type="submit" form="print-order-form" className="h-auto min-h-9 w-full rounded-full px-4 py-1.5 whitespace-normal" disabled={submitting || printMissing || !printChecked || quoteLoading || Boolean(quoteError) || (methodUnavailable && !nothingToPay) || needsChoice}>
-                  {submitting
-                    ? payingOnline && !nothingToPay ? t("checkout.submit.opening", { provider: chosenLabel }) : t("checkout.submit.placing")
-                    : !printChecked ? t("checkout.submit.checkingFile")
-                    : nothingToPay ? t("checkout.submit.free")
-                    : payingOnline ? t("checkout.submit.online", { provider: chosenLabel })
-                    : payingByBank ? t("checkout.submit.bank") : t("checkout.submit.confirm")}
-                </Button>
-                {submitHint && (
-                  <p className={cn("text-center text-xs text-muted-foreground", ((showMissing && !deliveryDone) || printMissing || needsChoice) && "text-destructive")}>
-                    {submitHint}
-                  </p>
-                )}
-              </CardFooter>
-            </Card>
+                  <div className="flex items-baseline justify-between gap-4">
+                    <span className="text-sm font-semibold">{t("checkout.summary.total")}</span>
+                    {quote ? (
+                      <span className="font-sans text-xl font-semibold tracking-tight tabular-nums">{money(quote.total)}</span>
+                    ) : (
+                      <Skeleton className="h-6 w-24" role="status" aria-label={t("checkout.summary.pricing")} />
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
           </aside>
         </div>
       </PageBody>

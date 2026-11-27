@@ -134,7 +134,7 @@ const AdminDashboard = () => {
                 label="Profile Visits"
                 value={totals ? number(totals.scans) : "—"}
                 change={totals?.scansChange}
-                hint={totals ? `${number(totals.unique)} unique visitors` : "Trend unavailable"}
+                hint={totals ? `${number(totals.unique)} estimated unique visitors` : "Trend unavailable"}
                 spark={spark("scans")}
                 info="Excludes owners' own views and bots."
               />

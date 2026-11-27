@@ -1,26 +1,40 @@
 const { PrismaClient } = require('@prisma/client')
+const bcrypt = require('bcrypt')
+const identity = require('../src/utils/identity')
 
 const prisma = new PrismaClient()
 
+// The first admin of a new installation, with email + password sign-in. Override with
+// ADMIN_EMAIL / ADMIN_PASSWORD / ADMIN_USERNAME in .env. (prisma/create-admin.js does the same.)
 async function main() {
-  const firebaseUid = process.env.ADMIN_FIREBASE_UID
+  const parsedEmail = identity.normalizeEmail(process.env.ADMIN_EMAIL || 'admin@qrcard.com')
+  if (!parsedEmail.ok) throw new Error(`ADMIN_EMAIL: ${parsedEmail.message}`)
+  const parsedName = identity.normalizeUsername(process.env.ADMIN_USERNAME || 'admin')
+  if (!parsedName.ok) throw new Error(`ADMIN_USERNAME: ${parsedName.message}`)
 
-  if (!firebaseUid) {
-    console.log(
-      'Skipping admin seed: set ADMIN_FIREBASE_UID in .env to the Firebase UID of your admin user.'
-    )
-    return
-  }
+  const email = parsedEmail.email
+  const username = parsedName.username
+  const password = process.env.ADMIN_PASSWORD || 'Admin@123456'
+  const password_hash = await bcrypt.hash(password, 12)
 
   const admin = await prisma.user.upsert({
-    where: { username: 'admin' },
-    update: { firebase_uid: firebaseUid, email: 'admin@qrcard.com', email_key: 'admin@qrcard.com', role: 'ADMIN' },
-    create: {
-      firebase_uid: firebaseUid,
-      email: 'admin@qrcard.com',
-      email_key: 'admin@qrcard.com', // utils/identity.js emailIdentityKey
-      username: 'admin',
+    where: { username },
+    update: {
+      email,
+      email_key: identity.emailIdentityKey(email),
+      password_hash,
       role: 'ADMIN',
+      is_active: true,
+      is_verified: true,
+    },
+    create: {
+      email,
+      email_key: identity.emailIdentityKey(email),
+      username,
+      password_hash,
+      role: 'ADMIN',
+      is_active: true,
+      is_verified: true,
       profile: {
         create: {
           full_name: 'QRCard Admin',
@@ -32,7 +46,7 @@ async function main() {
     include: { profile: true },
   })
 
-  console.log('Seeded admin user:', admin.email)
+  console.log('Seeded admin user:', admin.email, '(email + password sign-in)')
 }
 
 main()

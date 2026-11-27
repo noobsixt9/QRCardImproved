@@ -100,83 +100,6 @@ async function generateUniqueUsername(baseName, { random = () => Math.floor(Math
 /** True for the database's "that username exists" answer to a create. */
 const isUniqueViolation = (err) => err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002'
 
-async function syncUser(firebase, { username, ref }) {
-  const { uid, email: providerEmail, name, picture } = firebase || {}
-  if (!uid) {
-    const err = new Error('A Firebase sign-in is required')
-    err.status = 401
-    throw err
-  }
-
-  if (!providerEmail) {
-    const err = new Error('Firebase account must have an email address')
-    err.status = 400
-    throw err
-  }
-  // The provider's spelling is not ours: the address is matched and stored in its canonical form.
-  const parsed = identity.normalizeEmail(providerEmail)
-  if (!parsed.ok) throw refuse(400, parsed.message, 'EMAIL_INVALID')
-  const email = parsed.email
-
-  const existing = await prisma.user.findUnique({ where: { firebase_uid: uid } })
-  if (existing) {
-    return { user: sanitizeUser(existing), is_new: false }
-  }
-  const referred_by_id = await resolveReferrer(ref, { email })
-
-  // One at a time for this mailbox and this name: the checks and the write happen together.
-  return prisma.$transaction(async (tx) => {
-    await identityStore.lockEmail(tx, email)
-    await identityStore.lockUsername(tx, username)
-    const emailTaken = await identityStore.findUserByEmail(email, tx)
-    if (emailTaken) {
-      // Joining this sign-in to an account that already exists hands over that account, so the
-      // address must be one the provider has verified: typing someone's email is not owning it.
-      if (firebase.email_verified !== true) {
-        const err = new Error('Verify this email address with your sign-in provider first')
-        err.status = 403
-        err.code = 'EMAIL_UNVERIFIED'
-        throw err
-      }
-      if (!emailTaken.is_active) {
-        const err = new Error('Account has been deactivated')
-        err.status = 403
-        throw err
-      }
-      if (emailTaken.firebase_uid && emailTaken.firebase_uid !== uid) {
-        const err = new Error('This email is already linked with another social account')
-        err.status = 409
-        throw err
-      }
-
-      const linked = await tx.user.update({
-        where: { id: emailTaken.id },
-        data: { firebase_uid: uid },
-      })
-      return { user: sanitizeUser(linked), is_new: false, linked: true }
-    }
-
-    const user = await tx.user.create({
-      data: {
-        firebase_uid: uid,
-        email,
-        email_key: identity.emailIdentityKey(email),
-        username: await assertUsernameAvailable(username, tx),
-        role: 'USER',
-        referred_by_id,
-        profile: {
-          create: {
-            full_name: name || null,
-            avatar_url: picture || null,
-          },
-        },
-      },
-    })
-
-    return { user: sanitizeUser(user), is_new: true }
-  })
-}
-
 // Signing up with an email address is auth.signup.service.js: the account is made from the
 // link that is emailed, never from a code typed into a page.
 
@@ -489,7 +412,6 @@ module.exports = {
   signOutEverywhere,
   hashOtp,
   hashResetToken,
-  syncUser,
   getMe,
   generateUniqueUsername,
   verifyOTP,

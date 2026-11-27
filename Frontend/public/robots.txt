@@ -34,3 +34,4 @@ Disallow: /team
 Disallow: /event-mode
 Disallow: /plans
 Disallow: /welcome
+Disallow: /local-google

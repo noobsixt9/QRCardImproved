@@ -16,6 +16,7 @@ import { TooltipProvider } from "@/components/ui/tooltip"
 import { useShellText } from "@/i18n/use-shell-text"
 import { cn } from "@/lib/utils"
 import { QrMatrix } from "@/components/landing/qr-matrix"
+import { StyledQr } from "@/components/app/share/styled-qr"
 import { dayLabel, RECENT_SCANS, scanSeries, scanTotals } from "@/data/sample"
 import { useContacts, useLinks } from "@/data/store"
 import { FollowUpsPanel } from "./alerts/follow-ups-panel"
@@ -272,7 +273,11 @@ export function DashboardView({
                   </div>
                   <div className="flex w-[30%] shrink-0 items-center">
                     <div className="w-full rounded-md bg-paper p-1 text-ink">
-                      <QrMatrix value={`https://qrcard.dev/u/${username || "you"}`} className="w-full" />
+                      {qr?.design ? (
+                        <StyledQr design={qr.design} value={`https://qrcard.dev/u/${username || "you"}`} size={160} className="[&_canvas]:aspect-square [&_canvas]:h-auto [&_canvas]:w-full [&_svg]:aspect-square [&_svg]:h-auto [&_svg]:w-full aspect-square w-full" />
+                      ) : (
+                        <QrMatrix value={`https://qrcard.dev/u/${username || "you"}`} className="w-full" />
+                      )}
                     </div>
                   </div>
                 </div>

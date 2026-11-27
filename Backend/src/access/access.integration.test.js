@@ -1056,23 +1056,6 @@ test('access matrix: every route, every kind of caller', { skip: !enabled && 'se
     assert.equal(asked, 6)
   })
 
-  await t.test('a Firebase sign-in joins an existing account only with a verified address', async () => {
-    const { syncUser } = require('../modules/auth/auth.service')
-    const refusedWith = (promise, status) => assert.rejects(promise, (err) => { assert.equal(err.status, status, err.message); return true })
-    const identity = (over = {}) => ({ uid: `fb-${hex(8)}`, email: A.email, email_verified: false, name: 'Someone', picture: null, ...over })
-    // Anyone can make a Firebase password account with somebody else's address: that is not theirs.
-    await refusedWith(syncUser(identity(), { username: `acnew${hex(3)}` }), 403)
-    await refusedWith(syncUser(identity({ email_verified: undefined }), { username: `acnew${hex(3)}` }), 403)
-    assert.equal((await prisma.user.findUnique({ where: { id: A.id } })).firebase_uid, null)
-    await refusedWith(syncUser(identity({ email: deactivated.email, email_verified: true }), { username: `acnew${hex(3)}` }), 403)
-    await refusedWith(syncUser(undefined, { username: `acnew${hex(3)}` }), 401)
-    // A verified address joins, as before.
-    const verified = identity({ email: M.email, email_verified: true })
-    const joined = await syncUser(verified, { username: `acnew${hex(3)}` })
-    assert.equal(joined.user.id, M.id)
-    assert.equal(joined.linked, true)
-  })
-
   /* ── Three addresses (split mode) ──────────────────────────────────────────────────────── */
 
   // SITE_URL / APP_URL / ADMIN_URL are read on every request (config/surfaces.js), so split

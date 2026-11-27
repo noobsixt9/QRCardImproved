@@ -143,6 +143,7 @@ function ShellFrame({ title, actions, admin = false, children }) {
   return (
     <TooltipProvider>
       <SidebarProvider className="bg-background font-sans text-foreground antialiased selection:bg-signal selection:text-signal-foreground">
+        <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-md focus:bg-background focus:px-4 focus:py-2 focus:text-foreground focus:ring-2 focus:ring-signal">{t("skip.main")}</a>
         <Sidebar collapsible="icon">
           <SidebarHeader>
             <SidebarMenu>
@@ -171,6 +172,7 @@ function ShellFrame({ title, actions, admin = false, children }) {
                         <SidebarMenuButton asChild isActive={isNavItemActive(item, pathname)} tooltip={nameOf(item)}>
                           <NavLink
                             to={item.to}
+                            data-tour={item.to}
                             onMouseEnter={() => prefetchRoute(item.to)}
                             onFocus={() => prefetchRoute(item.to)}
                           >
@@ -299,11 +301,11 @@ function ShellFrame({ title, actions, admin = false, children }) {
               {admin && <NotificationBell admin />}
               {!admin && (
                 <>
-                  <Button variant="outline" className="hidden h-9 rounded-full lg:inline-flex" onClick={() => setShareOpen(true)}>
+                  <Button variant="outline" data-tour="share-qr" className="hidden h-9 rounded-full lg:inline-flex" onClick={() => setShareOpen(true)}>
                     <QrCode data-icon="inline-start" />
                     {t("header.shareQr")}
                   </Button>
-                  <Button variant="ghost" size="icon" className="rounded-full lg:hidden" onClick={() => setShareOpen(true)} aria-label={t("header.shareQr")}>
+                  <Button variant="ghost" size="icon" data-tour="share-qr" className="rounded-full lg:hidden" onClick={() => setShareOpen(true)} aria-label={t("header.shareQr")}>
                     <QrCode />
                   </Button>
                   <NotificationBell />
@@ -316,7 +318,7 @@ function ShellFrame({ title, actions, admin = false, children }) {
             </div>
           </header>
           {!admin && <DraftBar />}
-          <main className="min-w-0 flex-1 px-4 py-8 sm:px-6 lg:px-10">{children}</main>
+          <main id="main-content" tabIndex={-1} className="min-w-0 flex-1 px-4 py-8 sm:px-6 lg:px-10">{children}</main>
         </SidebarInset>
       </SidebarProvider>
 

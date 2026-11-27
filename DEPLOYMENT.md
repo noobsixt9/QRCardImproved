@@ -418,6 +418,7 @@ or paste articles in the admin panel instead.
 | `CORS_ALLOW_LOCALHOST` | no | `true` | In production a site on `http://localhost` cannot call the API (as it should be; switch on only while debugging against the live API). |
 | `APP_BASE_URL` | yes without R2 | `https://api.qrcard.dev` | Links to uploaded files stored on the server are broken. |
 | `TRUST_PROXY` | no | `1` | Defaults to 1 in production, 0 locally. Wrong value: rate limits and visitor counting see the proxy's address instead of the visitor's. |
+| `DISABLE_PAYMENT_RECONCILIATION` | no | unset | Set to `1` only if another worker checks open eSewa/Khalti attempts. The API checks up to 25 open attempts every hour, starting two minutes after launch. |
 | `GOOGLE_CLIENT_ID` | for Google sign-in | `…apps.googleusercontent.com` | "Continue with Google" is refused. Must equal the site's `VITE_GOOGLE_CLIENT_ID`. |
 | `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` (or `FIREBASE_SERVICE_ACCOUNT_JSON`, or `GOOGLE_APPLICATION_CREDENTIALS`) | only if Firebase sign-in is used | | Firebase tokens are not accepted; password and Google sign-in are unaffected. |
 | `ADMIN_FIREBASE_UID`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_USERNAME` | only for the seed / create-admin scripts | | The scripts use their defaults. Change the admin password after the first sign-in. |

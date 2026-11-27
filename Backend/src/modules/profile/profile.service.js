@@ -157,6 +157,38 @@ async function savePrivateDetails(userId, body) {
   return withDraftInfo(saved)
 }
 
+// ── First-run "Get started" guide ────────────────────────────────
+
+// The only things kept server-side: whether the first-run tour has been seen or dismissed, and
+// the one step that cannot be read from the profile, codes or contacts ("shared"). Everything
+// else is derived in the dashboard. Unknown fields are ignored so a crafted body cannot write
+// arbitrary JSON.
+function normalizeOnboarding(existing, patch) {
+  const prev = existing && typeof existing === 'object' ? existing : {}
+  const prevSteps = prev.steps && typeof prev.steps === 'object' ? prev.steps : {}
+  const body = patch && typeof patch === 'object' ? patch : {}
+  const steps = { ...prevSteps }
+  if (body.steps && typeof body.steps === 'object' && 'shared' in body.steps) {
+    steps.shared = Boolean(body.steps.shared)
+  }
+  let dismissed_at = typeof prev.dismissed_at === 'string' ? prev.dismissed_at : null
+  if ('dismissed' in body) dismissed_at = body.dismissed ? new Date().toISOString() : null
+  // The welcome tour is shown once; this marks it finished or skipped so it never runs again.
+  let tour_done = Boolean(prev.tour_done)
+  if ('tour' in body) tour_done = Boolean(body.tour)
+  // Legacy accounts see a "your online code was updated" notice once; this hides it for good.
+  let qr_notice_dismissed = Boolean(prev.qr_notice_dismissed)
+  if ('qr_notice_dismissed' in body) qr_notice_dismissed = Boolean(body.qr_notice_dismissed)
+  return { dismissed_at, tour_done, steps, qr_notice_dismissed }
+}
+
+async function saveOnboarding(userId, patch) {
+  const profile = await findOwnProfile(userId)
+  const onboarding = normalizeOnboarding(profile.onboarding, patch)
+  await prisma.profile.update({ where: { id: profile.id }, data: { onboarding } })
+  return onboarding
+}
+
 // ── Draft and publish ────────────────────────────────────────────
 
 async function writeDraft(profile, draft) {
@@ -366,6 +398,8 @@ async function buildPublicProfile(user, profile, links, accessToken) {
     avatar_url: profile.avatar_url,
     social_links: profile.social_links,
     appearance: profile.appearance || null,
+    // The QR style, so the public page's own QR popup matches the owner's chosen look.
+    qr_design: require('../qrcode/qr.design').normalizeDesign(profile.qr_design, user.id),
     lead_capture_enabled: profile.lead_capture_enabled !== false,
     links: links || [],
     full_name_ne: profile.full_name_ne || null,
@@ -662,6 +696,7 @@ module.exports = {
   updateProfile,
   withDraftInfo,
   savePrivateDetails,
+  saveOnboarding,
   saveDraft,
   discardDraft,
   publishDraft,

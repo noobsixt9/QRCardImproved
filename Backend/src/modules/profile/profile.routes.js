@@ -67,6 +67,16 @@ router.put('/private-details', user, (req, res, next) => validate(privateDetails
   }
 })
 
+// The first-run "Get started" guide: mark it dismissed, or record the "shared" step.
+router.put('/onboarding', user, async (req, res, next) => {
+  try {
+    const onboarding = await profileService.saveOnboarding(req.user.id, req.body)
+    res.status(200).json({ success: true, data: onboarding })
+  } catch (err) {
+    next(err)
+  }
+})
+
 router.post('/payment-qr', user, singleFile(upload, 'file', 2), profileController.uploadProfileFile('payment-qr'))
 router.delete('/payment-qr', user, profileController.removeProfileFile('payment-qr'))
 router.post('/cv', user, singleFile(pdfUpload, 'file', 5), profileController.uploadProfileFile('cv'))

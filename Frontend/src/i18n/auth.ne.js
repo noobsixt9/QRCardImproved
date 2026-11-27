@@ -4,9 +4,11 @@
  * "Log in" is लग इन, "sign up" is साइन अप and "account" is खाता, as in the rest of the app.
  */
 export default {
+  "login.googleContinue": "Google बाट अगाडि बढ्नुहोस्",
   /* the frame */
   "layout.backHome": "गृहपृष्ठमा फर्कनुहोस्",
   "layout.home": "QRCard को गृहपृष्ठ",
+  "layout.skipMain": "मुख्य सामग्रीमा जानुहोस्",
   "layout.toLight": "उज्यालो मोडमा जानुहोस्",
   "layout.toDark": "अँध्यारो मोडमा जानुहोस्",
   "layout.step": "चरण {current} / {total}",
@@ -55,6 +57,8 @@ export default {
   "register.step.verifyNumber": "नम्बर पुष्टि गर्नुहोस्",
   "register.step.confirmEmail": "इमेल पुष्टि गर्नुहोस्",
   "register.step.build": "प्रोफाइल र कार्ड बनाउनुहोस्",
+  "register.optional": "वैकल्पिक",
+  "register.phoneHelp": "कार्डमा नम्बर अहिले राख्नुहोस् वा पछि प्रोफाइलमा थप्नुहोस्।",
   "register.error.fullName": "आफ्नो पूरा नाम लेख्नुहोस्।",
   "register.error.phone": "आफ्नो फोन नम्बर लेख्नुहोस्।",
   "register.error.phoneInvalid": "मिल्दो फोन नम्बर लेख्नुहोस्।",

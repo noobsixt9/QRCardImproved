@@ -64,11 +64,6 @@ const resetPasswordSchema = z.object({
   password: z.string().min(8, 'Password must be at least 8 characters'),
 })
 
-const syncSchema = z.object({
-  username: newUsernameField,
-  ...referralField,
-})
-
 // With `phone` in place of `email` this checks a password-reset code that was sent by SMS.
 const verifyOtpSchema = z.object({
   email: emailField.optional(),
@@ -125,7 +120,6 @@ module.exports = {
   loginSchema,
   forgotPasswordSchema,
   resetPasswordSchema,
-  syncSchema,
   verifyOtpSchema,
   resendOtpSchema,
 }

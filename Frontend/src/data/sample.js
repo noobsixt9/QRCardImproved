@@ -21,7 +21,7 @@ const startOfToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); retur
 // Local date parts: toISOString() would shift the day in timezones ahead of UTC, such as Nepal.
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
 
-/** GET /analytics/scans?days=N → one row per day: scans, unique visitors, link clicks, contacts saved. */
+/** GET /analytics/scans?days=N → one row per day: scans, estimated unique visitors, link clicks, contacts saved. */
 export function scanSeries(days = 90) {
   const r = seeded(7)
   const today = startOfToday().getTime()

@@ -11,6 +11,7 @@ export default {
   "nav.faq": "FAQ",
   "nav.blog": "Blog",
   "nav.contact": "Contact",
+  "skip.main": "Skip to main content",
 
   /* header */
   "header.home": "QRCard home",
@@ -37,7 +38,6 @@ export default {
   "hero.claim": "Claim Card",
   "hero.tryStudio": "Try the Studio",
   "hero.note": "Free to start. No app for anyone to install.",
-  "hero.caption": "The real dashboard, shown with sample data.",
 
   /* the mock dashboard's side navigation */
   "demo.group.overview": "Overview",
@@ -71,7 +71,7 @@ export default {
   /* trust strip */
   "trust.free": "Free plan, forever",
   "trust.noApp": "No app to install",
-  "trust.offline": "Works offline",
+  "trust.offline": "Offline contact code",
   "trust.privacy": "You choose what is public",
   "trust.openSource": "Open source",
 
@@ -88,7 +88,7 @@ export default {
   "uses.events.body": "A packed hall often has no signal. The offline code still saves your contact in one scan.",
 
   /* statement */
-  "statement.text": "Paper goes out of date the day it is printed. Your profile never does. One scan and they have all of you: no app to install, no signal needed, nothing to reprint.",
+  "statement.text": "Printed cards can go out of date. Update your online profile without reprinting. Your separate offline contact code shares saved details when there is no signal.",
 
   /* features */
   "features.eyebrow": "Features",
@@ -97,9 +97,9 @@ export default {
   "features.profile.title": "Live Digital Profile",
   "features.profile.description": "A public page with your role, bio, contacts and socials. Edit it whenever something changes; the link never does.",
   "features.profile.saved": "Saved",
-  "features.scan.title": "Scan Tracking",
-  "features.scan.description": "Every scan of your online code is counted.",
-  "features.scan.note": "scans this week · sample",
+  "features.scan.title": "Visit Insights",
+  "features.scan.description": "See estimated visits to your online profile. Repeat opens within 30 minutes and your signed-in views are excluded.",
+  "features.scan.note": "profile visits this week · sample",
   "features.scan.live": "Live",
   "features.qr.title": "Dual QR Codes",
   "features.qr.description": "One opens your live profile. The other carries your contact inside it and works with no signal.",
@@ -157,7 +157,7 @@ export default {
   "codes.scannerOnline": "The scanner is online.",
   "codes.scannerOffline": "The scanner has no signal.",
   "codes.online.title": "Online Code",
-  "codes.online.summary": "Holds a link to your live profile. Always shows your latest details, and every scan is counted.",
+  "codes.online.summary": "Links to your live profile, which needs internet to open. Profile opens appear in your visit insights.",
   "codes.online.fail": "Can’t reach qrcard.dev. The link needs a connection, which is exactly why your card carries a second code.",
   "codes.offline.title": "Offline Code",
   "codes.offline.summary": "Holds the contact itself, written into the code as a vCard. Nothing to load, so nothing to fail.",
@@ -209,7 +209,7 @@ export default {
 
   /* pricing */
   "pricing.eyebrow": "Pricing",
-  "pricing.title": "Free to carry. Pay only for paper.",
+  "pricing.title": "Start free. Upgrade when you need more.",
   "pricing.description": "Start with the free plan. Upgrade or order prints when you need to.",
   "pricing.planType": "Plan Type",
   "pricing.individuals": "Individuals",
@@ -227,13 +227,16 @@ export default {
   "pricing.badge.bestValue": "Best Value",
   "pricing.badge.comingSoon": "Coming Soon",
   "pricing.loading": "Loading plans",
+  "pricing.unavailable.title": "Current plans are unavailable",
+  "pricing.unavailable.body": "We can’t confirm current prices right now. Please try again shortly.",
+  "pricing.unavailable.retry": "Try again",
   "pricing.cta.default": "Get Started",
   // The plans are edited by an admin, so the notes state no fact about any one plan.
   "pricing.note.currency": "Prices are in Nepali rupees.",
   "pricing.note.soon.individuals": "Plans marked Coming Soon are not available yet; everything else works today.",
   "pricing.note.soon.teams": "Plans marked Coming Soon are not available yet: the figures shown are planned and may change before launch. For now, their buttons open sign-up for a free account.",
 
-  // The six built-in plans: shown only if the plans cannot be loaded (components/landing/pricing-plans.js).
+  // The six built-in plans remain for previews and tests (components/landing/pricing-plans.js).
 
   "pricing.free.name": "Free",
   "pricing.free.description": "Everything you need for a digital identity.",

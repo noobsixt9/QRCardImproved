@@ -11,6 +11,18 @@ export default defineConfig(({ mode }) => ({
     react(),
     babel({ presets: [reactCompilerPreset()] }),
     tailwindcss(),
+    {
+      name: 'google-local-sign-in',
+      configureServer(server) {
+        server.middlewares.use((req, res, next) => {
+          const pathname = req.url?.split('?')[0]
+          if (req.headers.host?.split(':')[0] === 'localhost' && ['/login', '/register', '/local-google'].includes(pathname)) {
+            res.setHeader('Referrer-Policy', 'no-referrer-when-downgrade')
+          }
+          next()
+        })
+      },
+    },
     // Production builds only: adds the Content-Security-Policy <meta> to index.html (csp.js).
     // VITE_CSP=off skips it.
     contentSecurityPolicy(loadEnv(mode, import.meta.dirname, 'VITE_')),

@@ -3,6 +3,7 @@
  * notifications, shared page blocks) and the dashboard home. shell.ne.js carries the same keys.
  */
 export default {
+  "skip.main": "Skip to main content",
   /* navigation: sidebar groups, items and the My Profile tabs */
   "nav.group.overview": "Overview",
   "nav.group.card": "Your Card",
@@ -246,6 +247,26 @@ export default {
   "dashboard.loadFailedBody": "Check your connection and try again.",
   "dashboard.reload": "Reload",
   "dashboard.loading": "Loading your dashboard",
+
+  /* First-run welcome tour (toasts) */
+  "tour.counter": "{step} of {total}",
+  "tour.skip": "Skip",
+  "tour.back": "Back",
+  "tour.next": "Next",
+  "tour.done": "Done",
+  "tour.aria": "Welcome tour",
+  "tour.step.dashboard.title": "Dashboard",
+  "tour.step.dashboard.body": "Your home base: scans, visits and recent activity at a glance.",
+  "tour.step.analytics.title": "Analytics",
+  "tour.step.analytics.body": "See how your card is doing over time and where your scans come from.",
+  "tour.step.profile.title": "My Profile",
+  "tour.step.profile.body": "Build your card here with your name, role, photo and contact details.",
+  "tour.step.share.title": "Share QR",
+  "tour.step.share.body": "Tap Share QR to show your code to someone in person, or copy your link to share it anywhere.",
+  "tour.step.design.title": "Card Design",
+  "tour.step.design.body": "Design a printable card with your details and QR, then order it when you are ready.",
+  "tour.step.orders.title": "Orders",
+  "tour.step.orders.body": "Track your printed card orders here, from placed to delivered, and reorder in a tap.",
   "dashboard.welcome": "Welcome back, {name}",
   "dashboard.welcomeNoName": "Welcome back, there",
   "dashboard.subtitle": "Here is how your digital card and network are performing.",
@@ -259,7 +280,7 @@ export default {
   "dashboard.vsPrior": "vs prior {range} days",
   "dashboard.visits": "Visits",
   "dashboard.visitsInfo": "Profile opens. Repeats within 30 minutes count once.",
-  "dashboard.unique": "Unique Visitors",
+  "dashboard.unique": "Estimated Unique Visitors",
   "dashboard.saves": "Contacts Saved",
   "dashboard.savesInfo": "Save Contact taps plus Exchange Contact forms.",
   "dashboard.clicks": "Link Clicks",

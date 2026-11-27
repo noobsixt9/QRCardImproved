@@ -35,7 +35,7 @@ export default {
   /* CSV column headings */
   "column.date": "मिति",
   "column.visits": "भिजिट",
-  "column.unique": "फरक भिजिटर",
+  "column.unique": "अनुमानित फरक भिजिटर",
   "column.clicks": "लिङ्क क्लिक",
   "column.saves": "सेभ भएका सम्पर्क",
   "column.source": "स्रोत",
@@ -58,7 +58,7 @@ export default {
 
   /* headline numbers */
   "metric.visits": "भिजिट",
-  "metric.unique": "फरक भिजिटर",
+  "metric.unique": "अनुमानित फरक भिजिटर",
   "metric.saves": "सेभ भएका सम्पर्क",
   "metric.clicks": "लिङ्क क्लिक",
   "metric.returning": "फर्केर आएका भिजिटर",

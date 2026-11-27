@@ -142,7 +142,7 @@ const AdminAnalytics = () => {
         { key: "profile_type", label: "Profile Type" },
         { key: "company", label: "Company" },
         { key: "scans", label: "Visits" },
-        { key: "unique", label: "Unique Visitors" },
+        { key: "unique", label: "Estimated Unique Visitors" },
         { key: "clicks", label: "Link Clicks" },
         { key: "saves", label: "Connections Made" },
       ],
@@ -173,7 +173,7 @@ const AdminAnalytics = () => {
         <PageHeader
           eyebrow="Overview"
           title="Platform Analytics"
-          description="Visits, unique visitors, connections, and account signups across all profiles."
+          description="Visits, estimated unique visitors, connections, and account signups across all profiles."
         >
           <AnalyticsRangePicker selection={selection} today={today} limits={data?.limits} onChange={choose} />
           <DropdownMenu>
@@ -241,7 +241,7 @@ const AdminAnalytics = () => {
                 label="Platform Visits"
                 value={formatNumber(totals.scans)}
                 change={totals.scansChange}
-                hint={`${formatNumber(totals.unique)} unique visitors · ${changeHint(totals.scansChange)}`}
+                hint={`${formatNumber(totals.unique)} estimated unique visitors · ${changeHint(totals.scansChange)}`}
                 spark={series.map((d) => d.scans)}
                 icon={ScanLine}
               />

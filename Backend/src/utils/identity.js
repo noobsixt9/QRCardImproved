@@ -124,7 +124,7 @@ const RESERVED_WORDS = new Set(words(`
 
   login logout register signup sign_up signin sign_in verify_otp check_email confirm_account confirm_email dashboard digital_profile qr_codes
   ai_bio card_design orders printing_order settings analytics contacts requests links appearance cards
-  share_tools event_mode preview plans welcome queue_display save_card verify_human blog team_invite
+  share_tools event_mode preview plans welcome queue_display save_card verify_human blog team_invite local_google
   teams vendors coupons posts messages auth profile profiles notifications verification rewards
   appointments feedback queues inquiries design_requests verify_id offline_card audit_log
 `))

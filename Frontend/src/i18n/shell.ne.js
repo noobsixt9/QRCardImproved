@@ -3,6 +3,7 @@
  * a key missing here falls back to English. Digits stay Latin. Kept as they are: QR, QRCard, AI.
  */
 export default {
+  "skip.main": "मुख्य सामग्रीमा जानुहोस्",
   /* navigation: sidebar groups, items and the My Profile tabs */
   "nav.group.overview": "सारांश",
   "nav.group.card": "तपाईंको कार्ड",
@@ -246,6 +247,27 @@ export default {
   "dashboard.loadFailedBody": "इन्टरनेट जाँचेर फेरि प्रयास गर्नुहोस्।",
   "dashboard.reload": "रिलोड गर्नुहोस्",
   "dashboard.loading": "तपाईंको ड्यासबोर्ड लोड हुँदैछ",
+
+  /* First-run welcome tour (toasts) */
+  "tour.counter": "{total} मध्ये {step}",
+  "tour.skip": "छाड्नुहोस्",
+  "tour.back": "पछाडि",
+  "tour.next": "अर्को",
+  "tour.done": "सकियो",
+  "tour.aria": "स्वागत टुर",
+  "tour.step.dashboard.title": "ड्यासबोर्ड",
+  "tour.step.dashboard.body": "तपाईंको मुख्य ठाउँ: स्क्यान, भिजिट र भर्खरको गतिविधि एकै ठाउँमा।",
+  "tour.step.analytics.title": "एनालिटिक्स",
+  "tour.step.analytics.body": "तपाईंको कार्ड समयसँगै कस्तो चलिरहेको छ र स्क्यान कहाँबाट आउँछ हेर्नुहोस्।",
+  "tour.step.profile.title": "मेरो प्रोफाइल",
+  "tour.step.profile.body": "यहाँ नाम, पद, फोटो र सम्पर्क विवरण राखेर आफ्नो कार्ड बनाउनुहोस्।",
+  "tour.step.share.title": "QR सेयर",
+  "tour.step.share.body": "कसैलाई प्रत्यक्ष आफ्नो कोड देखाउन Share QR थिच्नुहोस्, वा लिंक कपी गरेर जहाँसुकै सेयर गर्नुहोस्।",
+  "tour.step.design.title": "कार्ड डिजाइन",
+  "tour.step.design.body": "आफ्नो विवरण र QR सहितको छाप्न मिल्ने कार्ड डिजाइन गर्नुहोस्, अनि तयार भएपछि अर्डर गर्नुहोस्।",
+  "tour.step.orders.title": "अर्डरहरू",
+  "tour.step.orders.body": "यहाँ आफ्ना छापिएका कार्डका अर्डर, राखेदेखि डेलिभरीसम्म, हेर्नुहोस् र एकै क्लिकमा फेरि अर्डर गर्नुहोस्।",
+
   "dashboard.welcome": "फेरि स्वागत छ, {name}",
   "dashboard.welcomeNoName": "फेरि स्वागत छ",
   "dashboard.subtitle": "तपाईंको डिजिटल कार्ड र सञ्जालको हालको गतिविधि यहाँ छ।",
@@ -259,7 +281,7 @@ export default {
   "dashboard.vsPrior": "अघिल्लो {range} दिनको तुलनामा",
   "dashboard.visits": "भिजिट",
   "dashboard.visitsInfo": "प्रोफाइल खोलिएको। 30 मिनेटभित्र दोहोरिएको एकै पटक गनिन्छ।",
-  "dashboard.unique": "फरक भिजिटर",
+  "dashboard.unique": "अनुमानित फरक भिजिटर",
   "dashboard.saves": "सेभ भएका सम्पर्क",
   "dashboard.savesInfo": "सम्पर्क सेभका ट्याप र सम्पर्क आदानप्रदान फारमहरू।",
   "dashboard.clicks": "लिङ्क क्लिक",

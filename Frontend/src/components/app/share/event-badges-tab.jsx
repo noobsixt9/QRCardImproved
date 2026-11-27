@@ -19,7 +19,7 @@ import { checkFile, FILE_RULES } from "@/lib/file-check"
 import { teamsApi } from "@/services/saasApi"
 import { BADGE_SIZES, MAX_BADGES, badgeSizeById } from "./badge-layout"
 import { parsePeople, readyPeople, teamPeople } from "./badge-people"
-import { BADGE_ACCENTS, PREVIEW_DPI, badgesPdf, drawBadgeSheet, loadBadgeFonts, sheetCount } from "./badge-sheet"
+import { BADGE_ACCENTS, PREVIEW_DPI, badgeQrImages, badgesPdf, drawBadgeSheet, loadBadgeFonts, sheetCount } from "./badge-sheet"
 import { downloadBlob } from "./counter-stand"
 
 /* The list of people as a file, for checkFile() in lib/file-check.js: text only, by name and by contents. */
@@ -32,7 +32,7 @@ const EVENT_MAX = 60
  * team or from a pasted list; every row is shown with what is wrong with it before anything
  * is printed. The PDF is made in the browser, one sheet at a time.
  */
-export function EventBadgesTab({ person }) {
+export function EventBadgesTab({ person, design = null }) {
   const { t } = useShareText()
   const problemText = useUploadProblemText()
   // The team the signed-in person owns, once loaded; null when there is none.
@@ -77,13 +77,15 @@ export function EventBadgesTab({ person }) {
     sizeId,
     eventName: event,
     accent,
+    design,
   })
 
   useEffect(() => {
     let stale = false
     const options = JSON.parse(drawKey)
     loadBadgeFonts(options.people, options.eventName)
-      .then(() => { if (!stale && canvasRef.current) drawBadgeSheet(canvasRef.current, { ...options, dpi: PREVIEW_DPI }) })
+      .then(() => badgeQrImages({ people: options.people, design: options.design }))
+      .then((qrImages) => { if (!stale && canvasRef.current) drawBadgeSheet(canvasRef.current, { ...options, dpi: PREVIEW_DPI, qrImages }) })
       .catch(() => {})
     return () => { stale = true }
   }, [drawKey])
@@ -114,6 +116,7 @@ export function EventBadgesTab({ person }) {
         sizeId,
         eventName: event,
         accent,
+        design,
         title: `${event || "Event Badges"} · QRCard`,
         onProgress: (done, total) => setJob({ done, total }),
         isCancelled: () => cancelRef.current,

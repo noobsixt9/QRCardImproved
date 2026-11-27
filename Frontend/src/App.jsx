@@ -11,6 +11,7 @@ import { useCommonText } from "@/i18n/use-common-text";
 import { surfaces, serves } from "@/config/surfaces";
 import { adminPath, homePath } from "@/config/surface-routes";
 import { SurfaceGate, SurfaceHome } from "@/components/surface/surface-gate";
+import { WelcomeTour } from "@/components/app/welcome-tour";
 import { PlanSignInGate } from "@/components/app/plans/plan-sign-in-gate";
 import { ADMIN_LOADERS, ROUTE_LOADERS } from "@/lib/route-prefetch";
 
@@ -19,6 +20,7 @@ const adminHome = (role) => (role === "ADMIN" ? adminPath("dashboard") : null);
 
 // Everything past the landing page loads on demand, so first-time visitors
 // download only what the landing page needs.
+const LocalGoogle = import.meta.env.DEV ? lazy(() => import("./Pages/LocalGoogle")) : null;
 const Register        = lazy(() => import("./Pages/Register"));
 const Login           = lazy(() => import("./Pages/Login"));
 const OTPVerification = lazy(() => import("./Pages/OTPVerification"));
@@ -110,6 +112,7 @@ const App = () => {
           {ON_SITE && (
             <>
               <Route path="/" element={<LandingPage />} />
+              {LocalGoogle && <Route path="/local-google" element={<LocalGoogle />} />}
               <Route path="/privacy" element={<Privacy />} />
               <Route path="/terms" element={<Terms />} />
               {/* Short entry addresses. Each shows the same profile at once, notes how the visitor
@@ -213,6 +216,9 @@ const App = () => {
       </Suspense>
       {/* The one "you have reached your plan's limit" window; the API client opens it. */}
       <UpgradePromptHost />
+      {/* First-run guided tour: only on the signed-in app surface. Mounted here so it survives
+          the navigation between its steps. */}
+      {ON_APP && <WelcomeTour />}
       <Toaster position="top-right" closeButton />
     </BrowserRouter>
     </LanguageProvider>

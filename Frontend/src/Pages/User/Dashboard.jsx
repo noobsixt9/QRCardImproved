@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AppShell } from "@/components/app/app-shell";
 import { CircleAlert } from "lucide-react";
@@ -16,6 +16,7 @@ const Dashboard = () => {
   const navigate = useNavigate();
   const { t } = useShellText();
   const [range, setRange] = useState(30);
+  const latestRangeRequest = useRef(0);
   const [data, setData] = useState({ user: null, profile: null, qr: null, orders: [], analytics: null });
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -40,13 +41,13 @@ const Dashboard = () => {
           analyticsApi.get(30).catch(() => null),
         ]);
         if (cancelled) return;
-        setData({
+        setData((previous) => ({
           user,
           profile: profile?.profile || profile,
           qr,
           orders: Array.isArray(orders) ? orders : orders?.orders || [],
-          analytics,
-        });
+          analytics: latestRangeRequest.current === 0 ? analytics : previous.analytics,
+        }));
       } catch (error) {
         console.error("Dashboard fetch error:", error.message);
         if (!cancelled) setFailed(true);
@@ -63,9 +64,10 @@ const Dashboard = () => {
   }, [navigate]);
 
   const handleRangeChange = (nextRange) => {
+    const requestId = ++latestRangeRequest.current;
     setRange(nextRange);
     analyticsApi.get(nextRange).then((analytics) => {
-      setData((prev) => ({ ...prev, analytics }));
+      if (requestId === latestRangeRequest.current) setData((prev) => ({ ...prev, analytics }));
     }).catch(() => {});
   };
 

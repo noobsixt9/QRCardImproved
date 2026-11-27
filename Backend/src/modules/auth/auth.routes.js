@@ -14,7 +14,6 @@ const {
   loginSchema,
   forgotPasswordSchema,
   resetPasswordSchema,
-  syncSchema,
   verifyOtpSchema,
   resendOtpSchema,
   googleCheckSchema,
@@ -69,7 +68,6 @@ router.post('/phone/request-otp',          ...smsLimits, auth, requireUser, requ
 router.post('/phone/verify-otp',           authLimiter, auth, requireUser, requireRole('USER', 'ADMIN'), validated(phone.phoneLinkVerifySchema), phoneGuessLimiter, authController.phoneLinkVerify)
 router.delete('/phone',                    authLimiter, auth, requireUser, requireRole('USER', 'ADMIN'), authController.phoneRemove)
 
-router.post('/sync',                 auth, validate(syncSchema), authController.sync)
 router.get( '/me',                   auth, requireUser, requireRole('USER', 'ADMIN'), authController.me)
 // The account answered the plan chooser (/welcome): chose Free, skipped, or started paying.
 router.post('/plan-prompt-done',     authLimiter, auth, requireUser, requireRole('USER', 'ADMIN'), validated(planPromptDoneSchema), authController.planPromptDone)

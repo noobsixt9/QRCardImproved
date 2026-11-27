@@ -5,6 +5,7 @@ import { toast } from "sonner"
 import { OutdatedCardAlert } from "@/components/app/alerts/outdated-card-alert"
 import { PANEL } from "@/components/app/page"
 import { QrCodeCard } from "@/components/app/print/qr-code-card"
+import { QrDesignPanel } from "@/components/app/share/qr-design-panel"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
@@ -39,18 +40,22 @@ const COMPARISON = [
  */
 export function QrCodesTab({ profileUrl, copied, onCopyLink }) {
   const [qrCodes, setQrCodes] = useState({ online: null, offline: null })
+  // The account-wide style both codes are drawn with; null until the codes load.
+  const [design, setDesign] = useState(null)
   // The code being generated right now, so only its button shows progress.
   const [pendingType, setPendingType] = useState(null)
   const [loading, setLoading] = useState(true)
   const [generating, setGenerating] = useState(false)
   const [printedCard, setPrintedCard] = useState(null)
+  // Hides the legacy "online code was updated" notice right away; the server remembers it too.
+  const [noticeDismissed, setNoticeDismissed] = useState(false)
   const { t, isNepali } = useShareText()
   const errorText = useErrorText()
 
   useEffect(() => {
     let live = true
     cachedFetch(CACHE.QR, `${API_URL}/qr`, { headers: getHeaders(null) })
-      .then((data) => { if (live && data) setQrCodes(data) })
+      .then((data) => { if (live && data) { setQrCodes(data); setDesign(data.design || null) } })
       .catch((err) => { if (live) toast.error(errorText(err)) })
       .finally(() => { if (live) setLoading(false) })
     // Optional: stays silent when the check is unavailable.
@@ -59,6 +64,11 @@ export function QrCodesTab({ profileUrl, copied, onCopyLink }) {
     // Runs once: the message of a failed load is in the language the page opened in.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  const dismissNotice = () => {
+    setNoticeDismissed(true)
+    profileSaasApi.saveOnboarding({ qr_notice_dismissed: true }).then(() => invalidate(CACHE.QR)).catch(() => {})
+  }
 
   const generateQR = async (type) => {
     setGenerating(true)
@@ -117,14 +127,21 @@ export function QrCodesTab({ profileUrl, copied, onCopyLink }) {
       <OutdatedCardAlert card={printedCard} />
 
       {/* Only for accounts that were already shared before scans were counted on their own. */}
-      {!loading && qrCodes?.online && qrCodes?.legacy_visits > 0 && (
+      {!loading && qrCodes?.online && qrCodes?.legacy_visits > 0 && !qrCodes?.notice_dismissed && !noticeDismissed && (
         <Alert>
           <Info aria-hidden="true" />
           <AlertTitle>{t("codes.updated.title")}</AlertTitle>
-          <AlertDescription>
-            {t("codes.updated.body")}
+          <AlertDescription className="flex flex-col items-start gap-3">
+            <span>{t("codes.updated.body")}</span>
+            <Button type="button" variant="outline" size="sm" onClick={dismissNotice}>
+              {t("codes.updated.dismiss")}
+            </Button>
           </AlertDescription>
         </Alert>
+      )}
+
+      {!loading && design && (
+        <QrDesignPanel design={design} previewValue={profileUrl} onSaved={setDesign} />
       )}
 
       <div className="grid gap-4 xl:grid-cols-2">
@@ -139,6 +156,7 @@ export function QrCodesTab({ profileUrl, copied, onCopyLink }) {
             stale={item.type === "OFFLINE" && offlineStale}
             profileUrl={profileUrl}
             copied={copied}
+            design={design}
             onGenerate={() => generateQR(item.type)}
             onDownload={() => downloadQR(item.type)}
             onTest={() => handleTestQR(item.type)}

@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils"
 import { BG_THEMES, downloadCanvas, drawMeetingBackground } from "./share-images"
 
 /** A 1920x1080 background for video calls with the person's QR in a top corner. */
-export function MeetingBackgroundTab({ person }) {
+export function MeetingBackgroundTab({ person, design = null }) {
   const [themeId, setThemeId] = useState("obsidian")
   const [corner, setCorner] = useState("top-left")
   const [showTagline, setShowTagline] = useState(true)
@@ -24,11 +24,11 @@ export function MeetingBackgroundTab({ person }) {
     let stale = false
     drawMeetingBackground(
       canvasRef.current,
-      { person: { name, tagline, host, handle, scanUrl }, themeId, corner, showTagline },
+      { person: { name, tagline, host, handle, scanUrl }, themeId, corner, showTagline, design },
       () => stale,
     )
     return () => { stale = true }
-  }, [name, tagline, host, handle, scanUrl, themeId, corner, showTagline])
+  }, [name, tagline, host, handle, scanUrl, themeId, corner, showTagline, design])
 
   const download = () => {
     if (!canvasRef.current) return
