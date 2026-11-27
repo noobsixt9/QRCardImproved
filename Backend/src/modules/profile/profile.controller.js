@@ -2,6 +2,17 @@ const profileService = require('./profile.service')
 const { extractRequestMeta } = require('../../utils/scanMeta')
 const { viewerIdOf, issueOwnerMarker, redeemOwnerMarker } = require('./profile.owner')
 const { parseUuid } = require('../../utils/uuid')
+const { createTtlCache } = require('../../utils/ttlCache')
+
+// The public profile is read on every QR scan and every visit, and the anonymous response is
+// identical for everyone (privacy is already applied). A short-lived cache turns a burst of
+// scans on a popular card into one set of queries. PUBLIC_PROFILE_CACHE_MS=0 switches it off;
+// an edit shows up within the window (default 45s). Only the no-access-token response is cached:
+// a request that unlocks a private phone number must never be shared with the next visitor.
+const PUBLIC_PROFILE_CACHE_MS = Number(process.env.PUBLIC_PROFILE_CACHE_MS ?? 45000)
+const publicProfileCache =
+  PUBLIC_PROFILE_CACHE_MS > 0 ? createTtlCache({ ttlMs: PUBLIC_PROFILE_CACHE_MS, max: 5000 }) : null
+const PUBLIC_PROFILE_MAX_AGE = Math.floor(PUBLIC_PROFILE_CACHE_MS / 1000)
 
 // An id that is not a UUID cannot belong to anyone: answer exactly like "not found".
 function requestId(req) {
@@ -112,10 +123,27 @@ async function removeAvatar(req, res, next) {
 // Reading a profile records nothing; the site reports the visit with recordView.
 async function getPublicProfile(req, res, next) {
   try {
-    const profile = await profileService.getPublicProfile(
-      req.params.username,
-      typeof req.query.access === 'string' ? req.query.access : undefined
-    )
+    const accessToken = typeof req.query.access === 'string' ? req.query.access : undefined
+    // A token unlocks a private number for this one viewer: that answer is never cached or
+    // handed to a shared cache. Everyone else gets the same page, so it can be.
+    if (accessToken) {
+      res.set('Cache-Control', 'private, no-store')
+      const profile = await profileService.getPublicProfile(req.params.username, accessToken)
+      return res.status(200).json({ success: true, data: profile })
+    }
+
+    const key = String(req.params.username).toLowerCase()
+    const cached = publicProfileCache?.get(key)
+    if (cached) {
+      res.set('Cache-Control', `public, max-age=${PUBLIC_PROFILE_MAX_AGE}`)
+      res.set('X-Cache', 'HIT')
+      return res.status(200).json({ success: true, data: cached })
+    }
+
+    const profile = await profileService.getPublicProfile(req.params.username, undefined)
+    publicProfileCache?.set(key, profile)
+    if (publicProfileCache) res.set('Cache-Control', `public, max-age=${PUBLIC_PROFILE_MAX_AGE}`)
+    res.set('X-Cache', 'MISS')
     res.status(200).json({ success: true, data: profile })
   } catch (err) {
     next(err)

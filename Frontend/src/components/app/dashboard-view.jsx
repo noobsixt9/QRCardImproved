@@ -1,5 +1,5 @@
 import { OwnProfileLink } from "@/components/surface/own-profile-link"
-import { useMemo, useState } from "react"
+import { lazy, Suspense, useMemo, useState } from "react"
 import { Link } from "react-router-dom"
 import {
   ArrowRight, ArrowUpRight, Check, CircleDashed, ContactRound, ExternalLink, Eye, Globe, Link2, Mail, MousePointerClick,
@@ -23,7 +23,9 @@ import { FollowUpsPanel } from "./alerts/follow-ups-panel"
 import { OutdatedCardAlert } from "./alerts/outdated-card-alert"
 import { RangeTabs } from "./analytics/range-tabs"
 import { RankedBars } from "./analytics/ranked-bars"
-import { ScansChart } from "./analytics/scans-chart"
+// recharts is ~100 KB and only paints here and on the Analytics page. Loading it lazily keeps it
+// out of the eager entry chunk (the landing hero renders this same view as its product preview).
+const ScansChart = lazy(() => import("./analytics/scans-chart").then((m) => ({ default: m.ScansChart })))
 import { formatNumber } from "./analytics/util"
 import { Kpi, PageBody, PageHeader, PANEL, SampleBadge } from "./page"
 import { LINK_ICON } from "./profile/link-icons"
@@ -224,7 +226,9 @@ export function DashboardView({
               </CardAction>
             </CardHeader>
             <CardContent className="flex flex-1 flex-col justify-between gap-4">
-              <ScansChart data={series} className="h-60 @4xl:h-72" />
+              <Suspense fallback={<Skeleton className="h-60 w-full rounded-xl @4xl:h-72" />}>
+                <ScansChart data={series} className="h-60 @4xl:h-72" />
+              </Suspense>
               <div className="flex items-center justify-between gap-3 border-t pt-4">
                 <dl className="flex flex-wrap gap-x-6 gap-y-2 @2xl:gap-x-10">
                   <Figure label={t("dashboard.chart.average")} value={(series.length ? totals.scans / series.length : 0).toFixed(1)} />
