@@ -117,6 +117,16 @@ export function takeSignupDetails(email) {
   return details
 }
 
+/**
+ * The name typed on the Register form for this address, if it is still remembered in this
+ * browser; "" otherwise (a link confirmed on another device remembers nothing). Only reads —
+ * it must not consume the details, which takeSignupDetails still hands to the profile at sign-in.
+ */
+export function peekSignupName(email) {
+  const stored = safely(() => JSON.parse(localStorage.getItem(DETAILS_KEY) || "null"))
+  return signupDetailsFor(stored, email)?.full_name || ""
+}
+
 // The address the "Check Your Email" screen names. Kept for this tab only, so a reload of that
 // screen still knows it; it is not a secret.
 const SIGNUP_EMAIL_KEY = "qrcard.signup.email"
