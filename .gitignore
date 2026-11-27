@@ -15,3 +15,7 @@ yarn-error.log*
 Backend/uploads/
 miss.txt
 newmiss.txt
+
+# Local env backups (contain secrets)
+.env.bak*
+*.env.bak*

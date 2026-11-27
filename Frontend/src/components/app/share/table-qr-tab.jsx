@@ -21,7 +21,7 @@ import {
   MAX_TABLES, TABLE_LABEL_MAX, TENT_SIZES, addTableRange, cleanTables, newTableId, readTables, sameTables, tableProblems, tableScanUrl,
   tentSheetCount, tentSizeById,
 } from "./table-qr-layout"
-import { PREVIEW_DPI, drawTableSheet, tablesPdfBytes, tentText } from "./table-qr-sheet"
+import { PREVIEW_DPI, drawTableSheet, tableQrImages, tablesPdfBytes, tentText } from "./table-qr-sheet"
 
 /** Where the WhatsApp number, the menu and the Order on WhatsApp switch live. */
 const BUSINESS_PATH = "/digital-profile#section-business"
@@ -79,7 +79,7 @@ function RangeAdder({ onAdd, disabled }) {
  * The printable A4 sheet of table tents or stickers, made from the PUBLISHED tables so that
  * every printed code is one that works.
  */
-function PrintCard({ tables, businessName, scanUrl, handle }) {
+function PrintCard({ tables, businessName, scanUrl, handle, design = null }) {
   const { t } = useShareText()
   const [sizeId, setSizeId] = useState("6")
   const [progress, setProgress] = useState(null)
@@ -88,14 +88,15 @@ function PrintCard({ tables, businessName, scanUrl, handle }) {
   const sheets = tentSheetCount(tables.length, sizeId)
 
   // One string that changes whenever the first sheet would, so the preview redraws only then.
-  const drawKey = JSON.stringify({ tables: tables.slice(0, size.perPage), sizeId, businessName, scanUrl })
+  const drawKey = JSON.stringify({ tables: tables.slice(0, size.perPage), sizeId, businessName, scanUrl, design })
   useEffect(() => {
     const options = JSON.parse(drawKey)
     if (options.tables.length === 0) return undefined
     let stale = false
     // The faces are awaited for exactly these words, so Devanagari is shaped by its real font.
     loadFonts(tentText(options.tables, options.businessName))
-      .then(() => { if (!stale && canvasRef.current) drawTableSheet(canvasRef.current, { ...options, dpi: PREVIEW_DPI }) })
+      .then(() => tableQrImages({ tables: options.tables, scanUrl: options.scanUrl, design: options.design }))
+      .then((qrImages) => { if (!stale && canvasRef.current) drawTableSheet(canvasRef.current, { ...options, dpi: PREVIEW_DPI, qrImages }) })
       .catch(() => {})
     return () => { stale = true }
   }, [drawKey])
@@ -105,7 +106,7 @@ function PrintCard({ tables, businessName, scanUrl, handle }) {
     try {
       await loadFonts(tentText(tables, businessName))
       const bytes = await tablesPdfBytes({
-        tables, sizeId, businessName, scanUrl, title: `${businessName} · Table QR`,
+        tables, sizeId, businessName, scanUrl, title: `${businessName} · Table QR`, design,
         onProgress: (done, total) => setProgress({ done, total }),
       })
       downloadBlob(new Blob([bytes], { type: "application/pdf" }), `qrcard-table-qr-${handle}-${size.perPage}-per-page.pdf`)
@@ -180,7 +181,7 @@ function PrintCard({ tables, businessName, scanUrl, handle }) {
  * links use the PUBLISHED list only. `profile` (the page's own cached copy) is used until the
  * shared draft store has loaded.
  */
-export function TableQrTab({ person, profile: cachedProfile }) {
+export function TableQrTab({ person, profile: cachedProfile, design = null }) {
   const { t } = useShareText()
   const errorText = useErrorText()
   const store = useDraft()
@@ -370,7 +371,7 @@ export function TableQrTab({ person, profile: cachedProfile }) {
           </CardFooter>
         </Card>
 
-        <PrintCard tables={published} businessName={content.name} scanUrl={person.scanUrl} handle={person.handle} />
+        <PrintCard tables={published} businessName={content.name} scanUrl={person.scanUrl} handle={person.handle} design={design} />
       </div>
     </div>
   )

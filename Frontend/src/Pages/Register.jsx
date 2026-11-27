@@ -118,8 +118,7 @@ const Register = () => {
     if (usernameReason) errors.username = identityText(`username.${usernameReason}`);
     if (!formData.email.trim()) errors.email = identityText("email.empty");
     const digits = formData.phone.replace(/\D/g, "");
-    if (!digits) errors.phone = t("register.error.phone");
-    else if (digits.length < 7 || digits.length > 15) errors.phone = t("register.error.phoneInvalid");
+    if (digits && (digits.length < 7 || digits.length > 15)) errors.phone = t("register.error.phoneInvalid");
     if (!formData.password.trim()) errors.password = t("register.error.password");
     else if (formData.password.length < 8) errors.password = t("register.error.passwordShort");
     return errors;
@@ -285,10 +284,11 @@ const Register = () => {
           </Field>
 
           <Field data-invalid={invalid("phone")}>
-            <FieldLabel htmlFor="reg-phone">{t("field.phone")}</FieldLabel>
+            <FieldLabel htmlFor="reg-phone">{t("field.phone")} ({t("register.optional")})</FieldLabel>
             <Input id="reg-phone" type="tel" name="phone" inputMode="tel" autoComplete="tel" placeholder="+977 980 000 0000" className="h-10"
               value={formData.phone} onChange={handleChange} aria-invalid={Boolean(fieldErrors.phone)} />
             <FieldError>{fieldErrors.phone}</FieldError>
+            <FieldDescription>{t("register.phoneHelp")}</FieldDescription>
           </Field>
 
           <Field data-invalid={invalid("password")}>

@@ -34,7 +34,7 @@ import { QrDialog } from "@/components/app/public/qr-dialog";
 import { StudentSection } from "@/components/app/public/student-section";
 import { CardOffPreviewNote, InactiveCard, TeamDisclaimer, TeamLine, UnclaimedCard } from "@/components/app/public/team-card";
 import { useNow, usePublicProfile } from "@/components/app/public/use-public-profile";
-import { entrySource, getVisitorId, isOwnProfile, recordVisit } from "@/components/app/public/visit";
+import { endVisit, entrySource, getVisitorId, isOwnProfile, recordVisit } from "@/components/app/public/visit";
 import { Logo } from "@/components/landing/primitives";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -77,6 +77,7 @@ const PublicProfileView = ({ entry = "", ownPreview = false }) => {
   const src = searchParams.get("src") || "";
   // Where this visit came from. Fixed on arrival, so tidying the address below cannot change it.
   const source = useMemo(() => entrySource(username, entry || src), [username, entry, src]);
+  useEffect(() => () => endVisit(username), [username]);
   // The owner looking at their own page is not a visitor.
   const own = useMemo(() => isOwnProfile(username), [username]);
 
@@ -114,7 +115,7 @@ const PublicProfileView = ({ entry = "", ownPreview = false }) => {
       navigate({ pathname: `/u/${encodeURIComponent(canonical)}`, search: search ? `?${search}` : "" }, { replace: true });
       return;
     }
-    // One visit per page load. A preview and the owner's own view are never reported.
+    // One report per page entry. A preview and the owner's own view are never reported.
     if (!preview && !own && !teamOnly) recordVisit(username);
     // The address said how the visitor arrived (/s/, /n/, /v/ or ?src=). That is noted now, so
     // it becomes the plain address: a reload, or the link copied from here, is an ordinary view.
@@ -519,7 +520,7 @@ const PublicProfileView = ({ entry = "", ownPreview = false }) => {
         </Link>
       </div>
 
-      <QrDialog open={qrOpen} onOpenChange={setQrOpen} name={displayName} pageUrl={pageUrl} onCopy={copyValue} />
+      <QrDialog open={qrOpen} onOpenChange={setQrOpen} name={displayName} pageUrl={pageUrl} design={profile.qr_design || null} onCopy={copyValue} />
 
       <ExchangeDialog
         open={exchangeOpen && !preview}

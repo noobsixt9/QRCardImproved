@@ -8,9 +8,11 @@
  * rules theirs (identity), the confirmation link its own (confirm).
  */
 export default {
+  "login.googleContinue": "Continue with Google",
   /* the frame */
   "layout.backHome": "Back to Home",
   "layout.home": "QRCard home",
+  "layout.skipMain": "Skip to main content",
   "layout.toLight": "Switch to light mode",
   "layout.toDark": "Switch to dark mode",
   "layout.step": "Step {current} of {total}",
@@ -59,6 +61,8 @@ export default {
   "register.step.verifyNumber": "Verify your number",
   "register.step.confirmEmail": "Confirm your email",
   "register.step.build": "Build your profile and card",
+  "register.optional": "optional",
+  "register.phoneHelp": "Add a number to your card now, or add it later in your profile.",
   "register.error.fullName": "Enter your full name.",
   "register.error.phone": "Enter your phone number.",
   "register.error.phoneInvalid": "Enter a valid phone number.",

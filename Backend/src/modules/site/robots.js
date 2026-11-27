@@ -35,7 +35,7 @@ const APP_PATHS = [
   '/login', '/register', '/verify-otp', '/check-email', '/confirm-account',
   '/dashboard', '/digital-profile', '/qr-codes', '/ai-bio', '/card-design', '/orders', '/printing-order',
   '/settings', '/analytics', '/contacts', '/requests', '/links', '/appearance', '/cards', '/share-tools',
-  '/team', '/event-mode', '/plans', '/welcome',
+  '/team', '/event-mode', '/plans', '/welcome', '/local-google',
 ]
 // One-time links, codes and payment returns: nothing a search engine should ever hold.
 const TOKEN_PATHS = ['/team-invite/', '/payment/', '/save-card/', '/queue-display/', '/verify-human', '/confirm-']

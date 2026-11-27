@@ -4,6 +4,7 @@ import { BADGE_SIZES, SHEET, badgeSizeById, layoutBadge, paginate, sheetGrid } f
 import { STAND_STYLES, canvasBlob, loadFonts } from "./counter-stand"
 import { PRINT_DPI, qrPlacement } from "./counter-stand-layout"
 import { imagesPdf } from "./pdf-image"
+import { styledQrImage } from "./qr-design"
 
 /*
  * Event name badges: A4 sheets of 8 or 6 badges, each with a person's name, the line under
@@ -44,8 +45,9 @@ function drawText(ctx, block, color) {
   block.lines.forEach((line, index) => ctx.fillText(line, block.x, block.lineYs[index]))
 }
 
-function drawBadge(ctx, cell, person, { eventName, accent, dpi }) {
+function drawBadge(ctx, cell, person, { eventName, accent, dpi, qrImages = null }) {
   const modules = qrModules(person.url)
+  const styledImg = qrImages ? qrImages[person.url] : null
   const measure = (text, { size, weight }) => {
     ctx.font = fontOf(size, weight)
     return ctx.measureText(text).width
@@ -76,12 +78,17 @@ function drawBadge(ctx, cell, person, { eventName, accent, dpi }) {
   ctx.strokeStyle = PAPER.panelBorder
   ctx.lineWidth = Math.max(1, dpi / 250)
   ctx.stroke()
-  const placed = qrPlacement(qr.size, modules.size)
-  ctx.fillStyle = QR_INK
-  for (let row = 0; row < modules.size; row++) {
-    for (let col = 0; col < modules.size; col++) {
-      if (modules.get(row, col)) {
-        ctx.fillRect(qr.x + placed.offset + col * placed.module, qr.y + placed.offset + row * placed.module, placed.module, placed.module)
+  if (styledImg) {
+    // The styled code carries its own quiet margin, so it fills the white panel.
+    ctx.drawImage(styledImg, qr.x, qr.y, qr.size, qr.size)
+  } else {
+    const placed = qrPlacement(qr.size, modules.size)
+    ctx.fillStyle = QR_INK
+    for (let row = 0; row < modules.size; row++) {
+      for (let col = 0; col < modules.size; col++) {
+        if (modules.get(row, col)) {
+          ctx.fillRect(qr.x + placed.offset + col * placed.module, qr.y + placed.offset + row * placed.module, placed.module, placed.module)
+        }
       }
     }
   }
@@ -92,7 +99,7 @@ function drawBadge(ctx, cell, person, { eventName, accent, dpi }) {
  * sheet (at most the size's count), each { name, title, url }. Empty places are left blank.
  * Fonts must already be loaded (see `loadBadgeFonts`).
  */
-export function drawBadgeSheet(canvas, { people, sizeId, eventName = "", accent, dpi = PRINT_DPI }) {
+export function drawBadgeSheet(canvas, { people, sizeId, eventName = "", accent, dpi = PRINT_DPI, qrImages = null }) {
   const size = badgeSizeById(sizeId)
   const grid = sheetGrid(size, dpi)
   // Resizing clears the canvas and resets its state.
@@ -115,8 +122,25 @@ export function drawBadgeSheet(canvas, { people, sizeId, eventName = "", accent,
   ctx.setLineDash([])
 
   people.slice(0, size.perPage).forEach((person, index) => {
-    drawBadge(ctx, grid.cells[index], person, { eventName, accent: accentOf(accent), dpi })
+    drawBadge(ctx, grid.cells[index], person, { eventName, accent: accentOf(accent), dpi, qrImages })
   })
+}
+
+/**
+ * The styled code for every badge, keyed by its profile URL, for drawing in the account's saved
+ * style. Returns null without a design. A code that fails is left out so that badge falls back
+ * to the plain modules.
+ */
+export async function badgeQrImages({ people, design, size = 500 }) {
+  if (!design) return null
+  const urls = [...new Set(people.map((person) => person.url).filter(Boolean))]
+  const entries = await Promise.all(
+    urls.map(async (url) => {
+      try { return [url, await styledQrImage(design, url, { size })] }
+      catch { return null }
+    }),
+  )
+  return Object.fromEntries(entries.filter(Boolean))
 }
 
 /** Waits for the bundled faces for exactly the words these badges print, Devanagari included. */
@@ -135,18 +159,20 @@ export const sheetCount = (count, sizeId) => Math.ceil(count / badgeSizeById(siz
  * canvas per page. `onProgress(done, total)` is called after every sheet. `isCancelled()` is
  * asked between sheets; when it says yes the work stops and null is returned.
  */
-export async function badgesPdf({ people, sizeId, eventName = "", accent, title = "", onProgress = () => {}, isCancelled = () => false }) {
+export async function badgesPdf({ people, sizeId, eventName = "", accent, title = "", design = null, onProgress = () => {}, isCancelled = () => false }) {
   const size = badgeSizeById(sizeId)
   const sheets = paginate(people, size)
   if (sheets.length === 0) throw new Error("There is nobody to print a badge for.")
   await loadBadgeFonts(people, eventName)
   if (isCancelled()) return null
+  // One styled image per person, made once for the whole document.
+  const qrImages = await badgeQrImages({ people, design })
 
   const canvas = document.createElement("canvas")
   const pages = []
   try {
     for (const sheet of sheets) {
-      drawBadgeSheet(canvas, { people: sheet, sizeId, eventName, accent })
+      drawBadgeSheet(canvas, { people: sheet, sizeId, eventName, accent, qrImages })
       const image = await canvasBlob(canvas, "image/jpeg", JPEG_QUALITY)
       pages.push({ jpeg: new Uint8Array(await image.arrayBuffer()), widthMm: SHEET.widthMm, heightMm: SHEET.heightMm })
       onProgress(pages.length, sheets.length)

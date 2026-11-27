@@ -71,7 +71,7 @@
 const USER_ROLES = ['USER', 'ADMIN']
 const ADMIN_ROLES = ['ADMIN']
 
-const CLASSES = ['public', 'identity', 'user', 'owner-of-resource', 'team-owner', 'team-member', 'admin']
+const CLASSES = ['public', 'user', 'owner-of-resource', 'team-owner', 'team-member', 'admin']
 
 // What may protect a public route. 'rate-limit' is checked against the route's middleware.
 const PROTECTIONS = [
@@ -79,7 +79,6 @@ const PROTECTIONS = [
   'recaptcha', // verifyRecaptcha where the site has it switched on
   'credentials', // the caller must know a password, a one-time code or a reset token
   'google-token', // a Google ID token issued to this site (auth/google.identity.js)
-  'firebase-token', // middleware/auth.js verifies the token; no account is needed yet
   'unguessable-token', // 24+ random bytes in the address, tied to one record and one profile
   'public-data', // answers only what the profile's owner has made public
   'write-only', // stores what the visitor sends for one profile; reads nothing back but their own entry
@@ -269,14 +268,6 @@ const RULES = [
     reason: 'The link that completes a change of email address, opened from the NEW mailbox: the page asks what the link would do, then confirms with a POST (never a GET). The token is 32 random bytes, stored as a keyed hash, single use, 24 hours. Confirming signs nobody in: it ends every session of the account.',
     protect: ['rate-limit', 'unguessable-token'],
     routes: ['POST /api/auth/email-change/preview', 'POST /api/auth/email-change/confirm'],
-  },
-
-  /* ── Identity: a verified token, before the account exists ──────────────────────────────── */
-  {
-    class: 'identity',
-    reason: 'First sign-in with Firebase creates the account. Joining an existing account by email needs an address the provider has verified.',
-    protect: ['firebase-token'],
-    routes: ['POST /api/auth/sync'],
   },
 
   /* ── The signed-in account itself ───────────────────────────────────────────────────────── */

@@ -116,7 +116,7 @@ function Overview({ user, isSelf, busy, onAsk }) {
       <Section title="Activity">
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           <Count label="Profile Visits" value={activity.visits ?? 0} hint={`All time · ${activity.visits_in_range ?? 0} in the last ${activity.range_days ?? 30} days`} />
-          <Count label="Unique Visitors" value={activity.unique_visitors ?? 0} hint={`All time · ${activity.unique_visitors_in_range ?? 0} in the last ${activity.range_days ?? 30} days`} />
+          <Count label="Estimated Unique Visitors" value={activity.unique_visitors ?? 0} hint={`All time · ${activity.unique_visitors_in_range ?? 0} in the last ${activity.range_days ?? 30} days`} />
           <Count label="Contacts Received" value={activity.contacts ?? 0} />
           <Count label="Links" value={activity.links ?? 0} hint={`${activity.active_links ?? 0} switched on`} />
           <Count label="Cards" value={activity.cards ?? 0} />

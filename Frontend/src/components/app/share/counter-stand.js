@@ -2,6 +2,7 @@ import QRCode from "qrcode"
 import { clean, normalizeHours, resolveUploadUrl, safeHttpUrl } from "@/components/app/public/helpers"
 import { layoutStand, paperById, qrPlacement } from "./counter-stand-layout"
 import { imagePdf } from "./pdf-image"
+import { styledQrImage } from "./qr-design"
 import { BG_THEMES } from "./share-images"
 
 /*
@@ -181,6 +182,8 @@ export async function drawCounterStand(canvas, options, isStale = () => false) {
   await loadFonts(allText)
   // Level Q survives a scuffed or creased print better than the default.
   const { modules } = QRCode.create(options.scanUrl, { errorCorrectionLevel: "Q" })
+  // Drawn in the account's saved style when there is one; the plain modules above are the fallback.
+  const styledImg = options.design ? await styledQrImage(options.design, options.scanUrl, { size: 600 }).catch(() => null) : null
   if (isStale()) return
 
   const ctx = canvas.getContext("2d")
@@ -221,12 +224,17 @@ export async function drawCounterStand(canvas, options, isStale = () => false) {
     ctx.lineWidth = Math.max(2, 0.35 * u)
     ctx.stroke()
   }
-  const place = qrPlacement(qr.size, modules.size)
-  ctx.fillStyle = QR_INK
-  for (let row = 0; row < modules.size; row++) {
-    for (let col = 0; col < modules.size; col++) {
-      if (modules.get(row, col)) {
-        ctx.fillRect(qr.x + place.offset + col * place.module, qr.y + place.offset + row * place.module, place.module, place.module)
+  if (styledImg) {
+    // The styled code carries its own quiet margin, so it fills the white panel.
+    ctx.drawImage(styledImg, qr.x, qr.y, qr.size, qr.size)
+  } else {
+    const place = qrPlacement(qr.size, modules.size)
+    ctx.fillStyle = QR_INK
+    for (let row = 0; row < modules.size; row++) {
+      for (let col = 0; col < modules.size; col++) {
+        if (modules.get(row, col)) {
+          ctx.fillRect(qr.x + place.offset + col * place.module, qr.y + place.offset + row * place.module, place.module, place.module)
+        }
       }
     }
   }

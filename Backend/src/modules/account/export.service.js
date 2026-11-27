@@ -46,8 +46,8 @@ const SECTIONS = [
   },
   {
     key: 'profile', model: 'Profile', single: true, where: (id) => ({ user_id: id }),
-    fields: ['full_name', 'job_title', 'company', 'bio', 'phone', 'public_email', 'website', 'address', 'whatsapp', 'viber', 'avatar_url', 'social_links', 'appearance', 'lead_capture_enabled', 'full_name_ne', 'job_title_ne', 'company_ne', 'profile_type', 'privacy', 'business', 'payment_qr_url', 'student', 'cv_url', 'brochure_url', 'career', 'date_of_birth', 'gender', 'event_mode', 'follow_up_days', 'notification_prefs', 'is_public', 'completeness_score', 'created_at', 'updated_at'],
-    omit: { id: INTERNAL, user_id: INTERNAL, verification: 'holds code hashes; the verified addresses are in "email_verifications"', draft: 'unsaved edits, kept only until they are published or discarded', draft_updated_at: INTERNAL },
+    fields: ['full_name', 'job_title', 'company', 'bio', 'phone', 'public_email', 'website', 'address', 'whatsapp', 'viber', 'avatar_url', 'social_links', 'appearance', 'lead_capture_enabled', 'full_name_ne', 'job_title_ne', 'company_ne', 'profile_type', 'privacy', 'business', 'payment_qr_url', 'student', 'cv_url', 'brochure_url', 'career', 'date_of_birth', 'gender', 'event_mode', 'follow_up_days', 'notification_prefs', 'qr_design', 'is_public', 'completeness_score', 'created_at', 'updated_at'],
+    omit: { id: INTERNAL, user_id: INTERNAL, verification: 'holds code hashes; the verified addresses are in "email_verifications"', draft: 'unsaved edits, kept only until they are published or discarded', draft_updated_at: INTERNAL, onboarding: 'how far through the first-run guide this account is; internal UI state' },
   },
   {
     key: 'links', model: 'ProfileLink', where: (id) => ({ user_id: id }),

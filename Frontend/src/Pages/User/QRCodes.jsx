@@ -14,6 +14,7 @@ import { LockScreenTab } from "@/components/app/share/lock-screen-tab";
 import { MeetingBackgroundTab } from "@/components/app/share/meeting-background-tab";
 import { QrCodesTab } from "@/components/app/share/qr-codes-tab";
 import { ShareLinksTab } from "@/components/app/share/share-links-tab";
+import { DEFAULT_DESIGN } from "@/components/app/share/qr-design";
 import { sharePerson } from "@/components/app/share/share-person";
 import { TableQrTab } from "@/components/app/share/table-qr-tab";
 import { Button } from "@/components/ui/button";
@@ -56,6 +57,9 @@ const QRCodes = () => {
   };
 
   const person = sharePerson(profile, username);
+  // The account's saved QR style, shared by every surface that draws the code. Null (the plain
+  // code) until a style has been set on the QR Codes tab.
+  const design = profile?.qr_design ? { ...DEFAULT_DESIGN, ...profile.qr_design } : null;
 
   const handleCopyLink = () => {
     if (!username) return;
@@ -93,13 +97,13 @@ const QRCodes = () => {
             <QrCodesTab profileUrl={person.profileUrl} copied={copied} onCopyLink={handleCopyLink} />
           </TabsContent>
           <TabsContent value="stand">
-            <PlanFeatureGate feature="counter_stand"><CounterStandTab person={person} profile={profile} /></PlanFeatureGate>
+            <PlanFeatureGate feature="counter_stand"><CounterStandTab person={person} profile={profile} design={design} /></PlanFeatureGate>
           </TabsContent>
           <TabsContent value="tables">
-            <TableQrTab person={person} profile={profile} />
+            <TableQrTab person={person} profile={profile} design={design} />
           </TabsContent>
           <TabsContent value="lock">
-            <LockScreenTab person={person} />
+            <LockScreenTab person={person} design={design} />
           </TabsContent>
           <TabsContent value="share">
             <ShareLinksTab person={person} copied={copied} onCopyLink={handleCopyLink} />
@@ -108,13 +112,13 @@ const QRCodes = () => {
             <EmailSignatureTab person={person} />
           </TabsContent>
           <TabsContent value="meeting">
-            <MeetingBackgroundTab person={person} />
+            <MeetingBackgroundTab person={person} design={design} />
           </TabsContent>
           <TabsContent value="device">
             <DeviceTab />
           </TabsContent>
           <TabsContent value="badges">
-            <PlanFeatureGate feature="event_badges"><EventBadgesTab person={person} /></PlanFeatureGate>
+            <PlanFeatureGate feature="event_badges"><EventBadgesTab person={person} design={design} /></PlanFeatureGate>
           </TabsContent>
         </Tabs>
       </PageBody>

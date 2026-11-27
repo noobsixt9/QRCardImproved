@@ -9,7 +9,7 @@ const LOCAL_UPLOAD_ROOT = path.join(__dirname, '../../uploads')
 // Every folder a file may be stored in. Keys outside these are never written or deleted.
 // 'print-files' and 'payment-proofs' are private: stored under unguessable names and only
 // handed out by signed-in routes (app.js refuses them under /uploads).
-const FOLDERS = ['avatars', 'payment-qr', 'cv', 'print-files', 'payment-proofs', 'item-photos', 'gallery', 'brochure', 'blog']
+const FOLDERS = ['avatars', 'payment-qr', 'cv', 'print-files', 'payment-proofs', 'item-photos', 'gallery', 'brochure', 'blog', 'qr-logos']
 const PRIVATE_FOLDERS = ['print-files', 'payment-proofs']
 
 const EXTENSIONS = {

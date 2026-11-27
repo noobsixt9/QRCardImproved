@@ -8,7 +8,7 @@
  */
 export default {
   "page.title": "Analytics",
-  "page.description": "Track profile visits, unique visitors, contact saves, and link clicks across your cards.",
+  "page.description": "Track profile visits, estimated unique visitors, contact saves, and link clicks across your cards.",
   "page.loadFailed": "Could not load live analytics",
 
   /* range switch */
@@ -37,7 +37,7 @@ export default {
   /* CSV column headings */
   "column.date": "Date",
   "column.visits": "Visits",
-  "column.unique": "Unique Visitors",
+  "column.unique": "Estimated Unique Visitors",
   "column.clicks": "Link Clicks",
   "column.saves": "Contacts Saved",
   "column.source": "Source",
@@ -60,7 +60,7 @@ export default {
 
   /* headline numbers */
   "metric.visits": "Visits",
-  "metric.unique": "Unique Visitors",
+  "metric.unique": "Estimated Unique Visitors",
   "metric.saves": "Contacts Saved",
   "metric.clicks": "Link Clicks",
   "metric.returning": "Returning Visitors",

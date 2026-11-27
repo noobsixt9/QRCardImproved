@@ -1,9 +1,8 @@
 function requireUser(req, res, next) {
   if (!req.user) {
-    return res.status(403).json({
+    return res.status(401).json({
       success: false,
-      message: 'Account not synced. Call POST /api/auth/sync first.',
-      needs_sync: true,
+      message: 'Authentication required',
     })
   }
   next()

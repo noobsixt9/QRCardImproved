@@ -12,6 +12,8 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { useCommonText } from "@/i18n/use-common-text"
 import { useShareText } from "@/i18n/use-share-text"
 import { cn } from "@/lib/utils"
+import { downloadStyledQr } from "@/components/app/share/qr-design"
+import { StyledQr } from "@/components/app/share/styled-qr"
 
 /* Nepali month names with Latin digits; English keeps the browser's own format. */
 const formatDay = (value, isNepali) =>
@@ -39,7 +41,7 @@ function ago(value, t) {
  * `key`, the group of its text: `codes.<key>.title`); `qr` is the code from the
  * API, or null when it has not been generated.
  */
-export function QrCodeCard({ item, qr, loading, busy, disabled, stale, profileUrl, copied, onGenerate, onDownload, onTest, onCopyLink }) {
+export function QrCodeCard({ item, qr, loading, busy, disabled, stale, profileUrl, copied, design, onGenerate, onDownload, onTest, onCopyLink }) {
   const [vcardOpen, setVcardOpen] = useState(false)
   const { t, isNepali } = useShareText()
   const { t: tc } = useCommonText()
@@ -47,6 +49,14 @@ export function QrCodeCard({ item, qr, loading, busy, disabled, stale, profileUr
   const exists = Boolean(qr?.qr_data_url)
   const generatedAt = qr?.updated_at || qr?.created_at
   const title = t(`codes.${item.key}.title`)
+  // What the code holds, for drawing it in the account's style. The plain server PNG
+  // (qr.qr_data_url) is kept as the fallback and is what print and PDF exports still use.
+  const value = online ? profileUrl : qr?.vcard_content
+  const styled = Boolean(design && value)
+  const downloadPng = () =>
+    styled
+      ? downloadStyledQr(design, value, { name: `qrcard_${item.type.toLowerCase()}_qr` }).catch(() => onDownload())
+      : onDownload()
 
   return (
     <Card className={PANEL}>
@@ -81,7 +91,11 @@ export function QrCodeCard({ item, qr, loading, busy, disabled, stale, profileUr
               <Skeleton className="aspect-square w-full rounded-xl" role="status" aria-label={t(`codes.${item.key}.loading`)} />
             ) : exists ? (
               <div className="rounded-xl bg-paper p-2.5 shadow-xs ring-1 ring-foreground/10">
-                <img className="aspect-square w-full" src={qr.qr_data_url} alt={title} />
+                {styled ? (
+                  <StyledQr design={design} value={value} size={320} className="[&_canvas]:aspect-square [&_canvas]:h-auto [&_canvas]:w-full [&_svg]:aspect-square [&_svg]:h-auto [&_svg]:w-full aspect-square w-full" />
+                ) : (
+                  <img className="aspect-square w-full" src={qr.qr_data_url} alt={title} />
+                )}
               </div>
             ) : (
               <Empty className="aspect-square border p-4">
@@ -144,7 +158,7 @@ export function QrCodeCard({ item, qr, loading, busy, disabled, stale, profileUr
       <CardFooter className="mt-auto flex-wrap gap-2">
         {exists ? (
           <>
-            <Button type="button" variant={stale ? "outline" : "default"} className="h-9 rounded-full px-4" onClick={onDownload}>
+            <Button type="button" variant={stale ? "outline" : "default"} className="h-9 rounded-full px-4" onClick={downloadPng}>
               <Download data-icon="inline-start" />
               {t("card.downloadPng")}
             </Button>

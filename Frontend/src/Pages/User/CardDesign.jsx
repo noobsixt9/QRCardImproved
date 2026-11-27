@@ -8,6 +8,7 @@ import { PageBody, PageHeader } from "@/components/app/page";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { styledQrDataUrl } from "@/components/app/share/qr-design";
 import { API_URL, getHeaders } from "../../config/api";
 
 /* The accent picked in the landing page's mini studio, if a design was started there. */
@@ -40,10 +41,25 @@ const CardDesign = () => {
         let codes = null;
         if (pRes.ok)  { const r = await pRes.json();  profile = r.data?.profile || r.data || {}; }
         if (qrRes.ok) { const r = await qrRes.json(); codes = r.data; }
+        // The codes are drawn in the account's saved style, the same as everywhere else. The
+        // plain server images (qr_data_url) are kept for the print handoff, which the
+        // server-rendered card still uses. Falls back to the plain image if styling fails.
+        const design = codes?.design || null;
+        const styled = async (code, value) => {
+          if (!code || !value) return code?.qr_data_url || null;
+          try { return await styledQrDataUrl(design, value, { size: 600 }); }
+          catch { return code.qr_data_url || null; }
+        };
+        const [onlineStyled, offlineStyled] = await Promise.all([
+          styled(codes?.online, codes?.online?.url),
+          styled(codes?.offline, codes?.offline?.vcard_content),
+        ]);
         setData({
           profile,
           username,
-          qr: { online: codes?.online?.qr_data_url || null, offline: codes?.offline?.qr_data_url || null },
+          qr: { online: onlineStyled, offline: offlineStyled },
+          // Plain images, for the print handoff metadata (small URLs, not data URLs).
+          qrPlain: { online: codes?.online?.qr_data_url || null, offline: codes?.offline?.qr_data_url || null },
         });
       } catch { setError("Failed to load profile details."); }
       finally  { setLoading(false); }
@@ -68,8 +84,8 @@ const CardDesign = () => {
       corner:        corner,
       corner_style:  corner === "square" ? "sharp" : "rounded",
       card_qr_type:  codes.online && codes.offline ? "BOTH" : codes.offline ? "OFFLINE" : "ONLINE",
-      front_qr_url:  data?.qr?.online  || null,
-      back_qr_url:   data?.qr?.offline || null,
+      front_qr_url:  data?.qrPlain?.online  || null,
+      back_qr_url:   data?.qrPlain?.offline || null,
       profile_name:     profile?.full_name    || "",
       profile_title:    profile?.job_title    || "",
       profile_company:  profile?.company      || "",

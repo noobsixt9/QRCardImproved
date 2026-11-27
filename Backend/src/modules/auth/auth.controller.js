@@ -83,35 +83,12 @@ async function resetPassword(req, res, next) {
   }
 }
 
-async function sync(req, res, next) {
-  try {
-    if (req.user) {
-      const user = await authService.getMe(req.user.id)
-      return res.status(200).json({
-        success: true,
-        message: 'Account already synced',
-        data: { user, is_new: false },
-      })
-    }
-
-    const result = await authService.syncUser(req.firebase, req.body)
-    res.status(201).json({
-      success: true,
-      message: 'Account synced successfully',
-      data: result,
-    })
-  } catch (err) {
-    next(err)
-  }
-}
-
 async function me(req, res, next) {
   try {
     if (!req.user) {
-      return res.status(403).json({
+      return res.status(401).json({
         success: false,
-        message: 'Account not synced. Call POST /api/auth/sync first.',
-        needs_sync: true,
+        message: 'Authentication required',
       })
     }
 
@@ -304,7 +281,6 @@ module.exports = {
   login,
   forgotPassword,
   resetPassword,
-  sync,
   me,
   googleLogin,
   googleCheck,

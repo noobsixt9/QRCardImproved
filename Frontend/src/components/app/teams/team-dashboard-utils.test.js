@@ -28,7 +28,7 @@ test("the dashboard is empty until someone other than the owner has joined", () 
 test("the CSV lists zeros as zeros and people who have not joined with no numbers", () => {
   const labels = {
     rank: "Rank", name: "Name", jobTitle: "Job Title", role: "Role", status: "Status", visits: "Visits",
-    unique: "Unique Visitors", contacts: "Contacts Saved", clicks: "Link Clicks", last: "Last Activity",
+    unique: "Estimated Unique Visitors", contacts: "Contacts Saved", clicks: "Link Clicks", last: "Last Activity",
     roleOf: (m) => m.role, statusOf: (m) => m.status,
   }
   const { columns, rows } = dashboardCsv([

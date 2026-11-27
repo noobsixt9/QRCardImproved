@@ -183,6 +183,13 @@ model Profile {
   follow_up_days       Int      @default(3)
   // Which notifications are also sent by email: { contact, number_request, order, payment, follow_up, summary }
   notification_prefs   Json?
+  // The account-wide QR style, shared by the online and offline codes and rendered in the
+  // browser: { preset, fg, bg, gradient, dotType, eyeType, logo_url, logoSize, margin }.
+  // The stored qr_data_url stays a plain black-and-white PNG for print and PDF exports.
+  qr_design            Json?
+  // First-run "Get started" guide: { dismissed_at, steps: { shared } }. Most steps are read
+  // from the profile, codes and contacts; only the ones that cannot be are kept here.
+  onboarding           Json?
   // Email addresses the owner has proved they control, shown as a badge on the public profile:
   // { work: { domain, for, at }, student: { domain, for, at } }. `for` is the company or
   // institution text at the time; the badge only shows while the profile still says the same.

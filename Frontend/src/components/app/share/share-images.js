@@ -1,4 +1,5 @@
 import QRCode from "qrcode"
+import { styledQrDataUrl } from "./qr-design"
 
 const SANS = "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
 const MONO = "ui-monospace, SFMono-Regular, Menlo, monospace"
@@ -12,10 +13,15 @@ export const BG_THEMES = [
   { id: "midnight", label: "Midnight Slate", bg1: "#0b1120", bg2: "#172554", ink: "#f8fafc", muted: "#94a3b8", accent: "#60a5fa" },
 ]
 
-/** Loads a QR for `value` as an image, or null when it could not be made. */
-async function qrImage(value, width) {
+/**
+ * Loads a QR for `value` as an image, or null when it could not be made. With a `design`, the
+ * code is drawn in the account's saved style; without one it is the plain black-and-white code.
+ */
+async function qrImage(value, width, design = null) {
   try {
-    const src = await QRCode.toDataURL(value, { width, margin: 1, color: QR_COLORS })
+    const src = design
+      ? await styledQrDataUrl(design, value, { size: width })
+      : await QRCode.toDataURL(value, { width, margin: 1, color: QR_COLORS })
     return await new Promise((resolve) => {
       const img = new Image()
       img.onload = () => resolve(img)
@@ -39,7 +45,7 @@ export function downloadCanvas(canvas, filename) {
  * Draws the 1920x1080 meeting background onto `canvas`.
  * `isStale` returns true when a newer draw has started, so this one stops.
  */
-export async function drawMeetingBackground(canvas, { person, themeId, corner, showTagline }, isStale = () => false) {
+export async function drawMeetingBackground(canvas, { person, themeId, corner, showTagline, design = null }, isStale = () => false) {
   const W = 1920
   const H = 1080
   const theme = BG_THEMES.find((t) => t.id === themeId) || BG_THEMES[0]
@@ -50,7 +56,7 @@ export async function drawMeetingBackground(canvas, { person, themeId, corner, s
   const qrY = pad
 
   // Made first, so the drawing below happens in one go and draws cannot interleave.
-  const qr = await qrImage(person.scanUrl, 400)
+  const qr = await qrImage(person.scanUrl, 400, design)
   if (isStale()) return
   const ctx = canvas.getContext("2d")
 
@@ -113,7 +119,7 @@ export async function drawMeetingBackground(canvas, { person, themeId, corner, s
 }
 
 /** Makes the 1170x2532 lock screen wallpaper and returns its canvas. */
-export async function renderLockScreenImage(person) {
+export async function renderLockScreenImage(person, design = null) {
   const W = 1170
   const H = 2532
   const canvas = document.createElement("canvas")
@@ -164,7 +170,7 @@ export async function renderLockScreenImage(person) {
   ctx.roundRect(qrX, qrY, qrSize, qrSize, 42)
   ctx.fill()
 
-  const qr = await qrImage(person.scanUrl, 600)
+  const qr = await qrImage(person.scanUrl, 600, design)
   if (!qr) throw new Error("Could not make the QR code.")
   ctx.drawImage(qr, qrX + 36, qrY + 36, qrSize - 72, qrSize - 72)
 
